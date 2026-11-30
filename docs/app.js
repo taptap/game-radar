@@ -67,6 +67,20 @@ async function getBoard(radar, days, all) {
   return api(`/api/board?radar=${radar}&days=${days}&limit=40&all=${all ? 1 : 0}`);
 }
 
+async function getMustKnow() {
+  if (state.mustknow) return state.mustknow;
+  try {
+    const rows = await api(DATA('mustknow'));
+    if (Array.isArray(rows) && rows.length) {
+      state.mustknow = rows;
+      return rows;
+    }
+  } catch {}
+  // 静态文件拿不到时退回热度榜，至少不会空着
+  const hot = await getHot();
+  return hot.filter((h) => h.sources >= 3).slice(0, 8);
+}
+
 async function getHot() {
   return state.static ? api(DATA('hot')) : api('/api/hot');
 }
@@ -211,7 +225,7 @@ async function renderBoard(radar) {
   if (!data.entries.filter((e) => state.all || e.pass !== false).length) {
     const st = await getStats().catch(() => null);
     const noModel = st && typeof st.scored === 'number' && st.scored === 0;
-    const mk0 = radar === 'topic' ? mustKnowStrip(await getHot()) : '';
+    const mk0 = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
     el.innerHTML = noModel
       ? mk0 + `<div class="empty">
           <strong>打分层还没跑起来。</strong><br /><br />
@@ -227,7 +241,7 @@ async function renderBoard(radar) {
   }
   const list = state.all ? data.entries : data.entries.filter((e) => e.pass !== false);
   const head = '';
-  const mk = radar === 'topic' ? mustKnowStrip(await getHot()) : '';
+  const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
   el.innerHTML =
     mk +
     head +
