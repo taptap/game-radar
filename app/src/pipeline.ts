@@ -76,19 +76,14 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
      LEFT JOIN prescreen p ON p.item_id = i.id AND p.radar = ?
      WHERE sc.id IS NULL AND i.is_dup = 0
        -- 重点游戏多给 45 天：一条 Steam 商店页的价值由作品本身的新鲜度决定，
-       -- 不是由「我们哪天扫到它」决定。
-       AND (
-         COALESCE(i.published_at, i.fetched_at) >= ?
-         OR (? = 'game' AND s.id = 'steam_discover' AND COALESCE(i.published_at, i.fetched_at) >= ?)
-       )
+       -- 不是由「我们哪天扫到它」决定。窗口在下面算 since 时统一放宽。
+       AND COALESCE(i.published_at, i.fetched_at) >= ?
        AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.id = 'steam_discover'))
      ORDER BY COALESCE(p.total, 50) DESC, COALESCE(i.published_at, i.fetched_at) DESC
      LIMIT ?`,
     opts.radar,
     opts.radar,
-    since,
-    opts.radar,
-    new Date(Date.now() - Math.max(days, 45) * 86_400_000).toISOString(),
+    new Date(Date.now() - Math.max(days, opts.radar === 'game' ? 45 : days) * 86_400_000).toISOString(),
     opts.ignorePrescreen ? 1 : 0,
     PRESCREEN_CUTOFF[opts.radar],
     opts.radar,

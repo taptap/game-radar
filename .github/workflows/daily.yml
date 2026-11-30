@@ -36,10 +36,11 @@ jobs:
         run: node --disable-warning=ExperimentalWarning src/cli.ts watch --limit=120
 
       # 编辑部在 Slack「重点游戏发掘与记录」里圈过的作品，云端读不到 Slack（要登录态），
-      # 所以把名单存进仓库，每天让机器按名字去 Steam 查一遍，缺的就补进库。
+      # 所以把名单存进仓库，每天让机器去 Steam 查一遍，缺的就补进库。
+      # appid 那份是不需要再搜名字的（名字会搜错，appid 不会）。
       - name: 补录编辑部圈过的作品
         working-directory: app
-        run: node --disable-warning=ExperimentalWarning src/cli.ts backfill --namesfile=slack-games.txt
+        run: node --disable-warning=ExperimentalWarning src/cli.ts backfill --file=slack-appids.txt --namesfile=slack-games.txt
 
       - name: 抓取 → 聚簇 → 预筛 → 细评 → 日报
         working-directory: app
