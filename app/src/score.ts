@@ -39,6 +39,8 @@ export interface ScoreInput {
   body?: string | null;
   /** Steam 外部事实（重点游戏雷达用）：发售日、已上线天数、评价数 */
   facts?: string | null;
+  /** 这条是不是 Steam 商店页（我们只拿到官方简介，没有正文、没有评价）。 */
+  storePage?: boolean;
 }
 
 function itemBlock(input: ScoreInput): string {
@@ -122,6 +124,19 @@ export async function scoreItem(input: ScoreInput, radar: Radar): Promise<ItemSc
       // 保留「拆分与总分对得上」的那一轮，否则卡片上五个轴算出来不是这个总分
       if (Math.abs(total2 - total) < Math.abs(recompute(radar, axes) - total)) axes = axes2;
     }
+  }
+
+  // 品质闸门：Steam 商店页只有官方简介，「能下载 Demo」不是品质证据。
+  // 没有评价数、媒体评测、实机体验，品质最多 2 分，且总分不得越过门槛
+  // —— 否则「题材对 + 窗口开 + 没代理」就能把一个没人玩过的东西推到 73 分。
+  if (radar === 'game' && input.storePage) {
+    axes = axes.map((a) =>
+      a.key === 'quality' && a.score > 2
+        ? { ...a, score: 2, why: `商店页只有官方简介、无评价与实机证据，品质按未验证处理（模型原评 ${a.score}）` }
+        : a
+    );
+    const capped = Math.min(recompute(radar, axes), 68);
+    total = Math.min(total, capped);
   }
 
   // 时间窗硬闸：已上线超过一年、又不是进入新地区/新平台的事件，不该占重点游戏队列。

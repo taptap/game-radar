@@ -161,6 +161,7 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
       const s = await scoreItem(
         {
           facts,
+          storePage: row.src_id === 'steam_discover',
           title: row.title,
           summary: row.summary,
           url: row.url,
@@ -272,7 +273,8 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
   const rows = q<Omit<BoardEntry, 'games' | 'axes'> & { axes_json: string; games_json: string | null }>(
     `SELECT i.id AS item_id, sc.radar, sc.total, sc.verdict, sc.angle, sc.against,
             sc.axes_json, sc.games_json, sc.scored_at, sc.facts,
-            COALESCE(i.title_zh, i.title) AS title, i.url,
+            s.id AS source_id,
+         COALESCE(i.title_zh, i.title) AS title, i.url,
             COALESCE(i.summary_zh, i.summary) AS summary,
             i.image, i.published_at, i.fetched_at, i.event_id, i.heat_json,
             s.name AS source_name, s.tier, s.role, ps.game_name AS game_key
