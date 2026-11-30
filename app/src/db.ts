@@ -189,7 +189,11 @@ export function titleTokens(title: string): string[] {
   const t = title
     .toLowerCase()
     .replace(/[\s\u3000]+/g, ' ')
-    .replace(/[【】\[\]（）()《》<>「」""''·—\-\u2014…,，。.!！?？:：;；|/\\_+*#@&%$^~`]/g, ' ');
+    .replace(/[【】\[\]（）()《》<>「」""''·—\-\u2014…,，。.!！?？:：;；|/\\_+*#@&%$^~`]/g, ' ')
+    // 字母和数字之间断开：GTA6 / GTA 6 / GTAVI 才是同一个话题，
+    // 不切开的话「gta6」和「gta」是两个 token，相似度永远上不去。
+    .replace(/([a-z])(\d)/g, '$1 $2')
+    .replace(/(\d)([a-z])/g, '$1 $2');
   const cjk = t.match(/[\u4e00-\u9fa5]/g);
   // 中文占多数就按字 bigram 切，否则按词切
   if (cjk && cjk.length >= 4) {

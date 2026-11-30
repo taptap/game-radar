@@ -1,4 +1,4 @@
-import { exec, log, nowIso, one, q, similarity, titleKey } from './db.ts';
+import { exec, log, nowIso, one, q, similarity, titleKey, titleTokens } from './db.ts';
 import { chatJson } from './llm.ts';
 import { hasLlm, llmConfig } from './config.ts';
 
@@ -32,24 +32,68 @@ export async function cluster(onProgress?: (msg: string) => void): Promise<{ mer
   let merged = 0;
   let created = 0;
   let judged = 0;
+  // 清掉空壳事件：条目被重新归并后，原事件可能一条都不剩，
+  // 留着它会以旧标题继续参与匹配，把刚归并出去的条目又吸回去。
+  const orphanBefore = q<{ n: number }>('SELECT COUNT(*) AS n FROM events')[0]?.n ?? 0;
+  exec('DELETE FROM events WHERE id NOT IN (SELECT DISTINCT event_id FROM items WHERE event_id IS NOT NULL)');
+  const orphanAfter = q<{ n: number }>('SELECT COUNT(*) AS n FROM events')[0]?.n ?? 0;
+  if (orphanBefore > orphanAfter) log(`清理空事件 ${orphanBefore - orphanAfter} 个`);
+
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+
+  // 事件标题只是「第一篇条目的标题」，同一件事换个说法就几乎不重合
+  // （「原声专辑上线 收录34首」vs「创造历史！登顶Billboard榜」）。
+  // 所以比的是「该事件里每一条的标题」，取最大相似度。
+  const titleRows = q<{ event_id: number; title: string }>(
+    `SELECT i.event_id AS event_id, i.title AS title
+     FROM items i JOIN events e ON e.id = i.event_id
+     WHERE e.last_at >= ? AND i.event_id IS NOT NULL
+     ORDER BY e.last_at DESC LIMIT 20000`,
+    since
+  );
+  const evSets = new Map<number, Set<string>[]>();
+  for (const r of titleRows) {
+    const arr = evSets.get(r.event_id) ?? [];
+    if (arr.length < 6) arr.push(new Set(titleTokens(r.title)));
+    evSets.set(r.event_id, arr);
+  }
+
+  const jac = (a: Set<string>, b: Set<string>): number => {
+    let inter = 0;
+    for (const x of a) if (b.has(x)) inter++;
+    const uni = a.size + b.size - inter;
+    return uni > 0 ? inter / uni : 0;
+  };
 
   for (const it of pending) {
     const recent = q<EventRow>(
       `SELECT id, title, first_at, last_at FROM events WHERE last_at >= ? ORDER BY last_at DESC LIMIT 400`,
       since
     );
-    let best: { ev: EventRow; sim: number } | null = null;
-    for (const ev of recent) {
-      const sim = similarity(it.title, ev.title);
-      if (!best || sim > best.sim) best = { ev, sim };
-    }
+    const myTok = new Set(titleTokens(it.title));
+    // 取相似度最高的 3 个候选，而不是只取第 1 个：
+    // 同一件事可能同时有「另一件事」的标题更像，只看最高分会误判成新事件。
+    const cands = recent
+      .map((ev) => {
+        const sets = evSets.get(ev.id) ?? [new Set(titleTokens(ev.title))];
+        let sim = 0;
+        for (const st of sets) {
+          const v = jac(myTok, st);
+          if (v > sim) sim = v;
+        }
+        return { ev, sim };
+      })
+      .sort((a, b) => b.sim - a.sim)
+      .slice(0, 3);
+    const best = cands[0] ?? null;
 
     let targetId: number | null = null;
 
-    if (best && best.sim >= MERGE_SIM) {
-      targetId = best.ev.id;
-    } else if (best && best.sim >= GRAY_LOW && hasLlm()) {
+    const direct = cands.find((c) => c.sim >= MERGE_SIM);
+    const gray = cands.find((c) => c.sim >= GRAY_LOW);
+    if (direct) {
+      targetId = direct.ev.id;
+    } else if (gray && hasLlm()) {
       judged++;
       // 判同失败不能中断整轮聚簇：单条出错就当「不是同一件事」，
       // 让它独立成事件（宁可多一个事件，也不能把整批条目丢掉）。
