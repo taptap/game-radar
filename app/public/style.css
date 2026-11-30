@@ -86,6 +86,15 @@ a { color: inherit; text-decoration: none; }
 .mk-t { display: block; font-size: 14.5px; line-height: 1.6; color: var(--ink); }
 .mk-m { display: block; margin-top: 1px; font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: .02em; }
 .mk-row:hover .mk-t { color: var(--accent); }
+.mk-new {
+  display: inline-block; margin-left: 7px; padding: 1px 5px; vertical-align: 2px;
+  font-family: var(--mono); font-size: 9px; letter-spacing: .08em;
+  color: #fff; background: var(--accent); border-radius: 2px;
+}
+.mk-v {
+  display: block; margin-top: 2px; font-size: 12.5px; color: var(--mute);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .mk-div {
   font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--dim);
   border-top: 1px solid #e8d9c0; margin-top: 8px; padding: 9px 0 2px;
@@ -218,6 +227,7 @@ td.num { font-family: var(--mono); font-size: 12px; color: var(--mute); }
 /* ---------- 重点游戏：封面 + 状态 ---------- */
 .row.game { grid-template-columns: 56px 1fr 168px; gap: 22px; }
 .row.game .cover { padding-top: 3px; }
+.row.game.nocover { grid-template-columns: 56px 1fr; }
 .row.game .cover img {
   display: block; width: 168px; height: 94px; object-fit: cover; object-position: center;
   border: 1px solid var(--line-2); background: var(--paper-2);

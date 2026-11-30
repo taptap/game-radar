@@ -259,6 +259,8 @@ export interface BoardEntry {
   stage?: string | null;
   /** 重点游戏专用：给人看的一句话状态，如「尚未发售」「首发 1 天」「上线 23 天」「Steam 查不到」。 */
   stage_label?: string | null;
+  /** 这条是什么时候被我们抓进来的。「今天新抓到」靠它判断，不能看文章的发布日。 */
+  fetched_at?: string | null;
 }
 
 /** 精选：过了门槛的条目，按分数 + 事件热度排。 */
@@ -272,7 +274,7 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
             sc.axes_json, sc.games_json, sc.scored_at, sc.facts,
             COALESCE(i.title_zh, i.title) AS title, i.url,
             COALESCE(i.summary_zh, i.summary) AS summary,
-            i.image, i.published_at, i.event_id, i.heat_json,
+            i.image, i.published_at, i.fetched_at, i.event_id, i.heat_json,
             s.name AS source_name, s.tier, s.role, ps.game_name AS game_key
      FROM scores sc
      JOIN items i ON i.id = sc.item_id

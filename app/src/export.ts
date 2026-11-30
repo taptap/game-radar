@@ -46,6 +46,31 @@ function watchAppids(): Set<string> {
   }
 }
 
+/**
+ * 重点游戏的「今日焦点」：不看分数，按「今天新抓到」排。
+ * 编辑部要的是「今天冒出来什么新标的」，而不是「历史上分最高的是谁」——
+ * 后者已经由下面的榜单负责了。
+ */
+export function buildGameFocus(limit = 8) {
+  const gameAll = board('game', { days: 14, limit: 400, onlyPassing: false });
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const isToday = (e: { fetched_at?: string | null }) =>
+    !!e.fetched_at && new Date(e.fetched_at).getTime() >= todayStart.getTime();
+  const fresh = gameAll.filter(isToday).sort((a, b) => b.total - a.total);
+  const freshIds = new Set(fresh.map((e) => e.item_id));
+  // 今天没有新标的时不留空块：退回最近三天抓到的，仍按时间排。
+  const recent = gameAll
+    .filter((e) => !freshIds.has(e.item_id))
+    .filter((e) => e.fetched_at && new Date(e.fetched_at).getTime() >= Date.now() - 3 * 86_400_000)
+    .sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at)) || b.total - a.total);
+  return [...fresh, ...recent].slice(0, limit).map((e) => ({
+    ...e,
+    fresh: isToday(e) || undefined,
+    pass: e.total >= thresholdFor('game', e.tier),
+  }));
+}
+
 export function exportStatic(): Record<string, number> {
   mkdirSync(OUT, { recursive: true });
 
@@ -89,6 +114,13 @@ export function exportStatic(): Record<string, number> {
     .slice(0, 8);
   write('mustknow.json', mustKnow);
   counts.mustknow = mustKnow.length;
+
+  // 重点游戏的「今日焦点」：不看分数，按「今天新抓到」排。
+  // 编辑部要的是「今天冒出来什么新标的」，而不是「历史上分最高的是谁」——
+  // 后者已经由下面的榜单负责了。
+    const gameFocus = buildGameFocus();
+  write('game-focus.json', gameFocus);
+  counts.gameFocus = gameFocus.length;
 
   const digests = listDigests(60);
   write('digests.json', digests);

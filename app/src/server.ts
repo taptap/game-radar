@@ -4,6 +4,7 @@ import { join, extname } from 'node:path';
 import { APP_ROOT, PORT } from './config.ts';
 import { board, itemDetail } from './pipeline.ts';
 import { computeHeat } from './cluster.ts';
+import { buildGameFocus } from './export.ts';
 import { getDigest, listDigests } from './digest.ts';
 import { allSources } from './sources.ts';
 import { q } from './db.ts';
@@ -75,6 +76,8 @@ export function serve(): void {
           .slice(0, 8);
         return json(res, 200, focus);
       }
+
+      if (path === '/api/game-focus') return json(res, 200, buildGameFocus());
 
       if (path === '/api/digests') return json(res, 200, listDigests());
 
