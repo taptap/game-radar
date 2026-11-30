@@ -279,7 +279,7 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
          OR (
            ? = 'game' AND EXISTS (
              SELECT 1 FROM games g
-             WHERE g.name = ps.game_name
+             WHERE g.name = COALESCE(ps.game_name, i.title)
                AND (
                  json_extract(g.meta_json, '$.comingSoon') = 1
                  OR (

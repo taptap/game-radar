@@ -19,7 +19,7 @@ const PROMPT_FILE: Record<Radar, string> = {
 /** 细评门槛：预筛低于此分数的条目不会进入第二轮。 */
 export const PRESCREEN_CUTOFF: Record<Radar, number> = {
   topic: 45,
-  game: 55,
+  game: 45,
 };
 
 interface Row {
