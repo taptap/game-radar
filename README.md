@@ -272,3 +272,34 @@ npm run collect -- --only=bilibili-niche --force
 
 同时榜单改成**按事件去重**：同一件事被十家媒体写，榜上只出现一条（分最高的那条），其余标成「同事件另有 N 篇」。
 
+
+## Steam 数据从哪来（SteamDB 的替代）
+
+编辑部的 SteamDB 那张表要四个数：评价数、好评率、当前在线、销量。SteamDB 本身被 Cloudflare 挡着，所以这里用的是四个免费口径，全部实测过：
+
+| 数据 | 口径 | 备注 |
+|---|---|---|
+| 评价数 | `store.steampowered.com/api/appdetails` 的 `recommendations.total` | 官方，最稳 |
+| 当前在线 | `api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/` | 官方，免 key |
+| 最热游玩榜 | `api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/` | 官方 Top 100，带峰值，整榜缓存 6 小时 |
+| 好评率 / 销量区间 | `steamspy.com/api.php?request=appdetails&appid=` | 第三方估算，新作常常是 0，判空后再用 |
+
+拿不到的：**历史峰值曲线**（只有 SteamDB 有）、**中文评价占比**（`appreviews` 接口现在 302，返回的是 HTML）。
+
+这些数会拼成一行「外部事实」塞进打分输入，所以模型看到的不只是文章正文：
+
+> 外部事实：Steam 页面为《饿殍：明末千里行》；发售日 2024-04-22（已上线 952 天）；累计评价数 50097；好评率约 94.7%（50095 条评价）；当前在线约 26；SteamSpy 估算销量 1,000,000 .. 2,000,000；国区售价约 37 元。
+
+## 谁在写数据库
+
+`app/data/radar.db` 是唯一的连续状态（判重指纹、事件、分数都靠它），所以**只能有一个写的人**：
+
+- **线上**：GitHub Actions 每天 08:00 跑完自己 commit 回仓库，它是唯一的写入方。
+- **本地**：只用来改代码、看结果。改完要推之前先拉一下数据库：
+
+```bash
+git show origin/main:app/data/radar.db > app/data/radar.db
+rm -f app/data/radar.db-wal app/data/radar.db-shm
+```
+
+然后正常 `git merge -X ours origin/main` / `git rebase`。两边都跑 `npm run run` 会撞车（SQLite 文件是二进制，冲突无法自动合并），这一点没有工程上的解法，只能靠约定。
