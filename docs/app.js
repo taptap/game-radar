@@ -67,6 +67,20 @@ async function getBoard(radar, days, all) {
   return api(`/api/board?radar=${radar}&days=${days}&limit=40&all=${all ? 1 : 0}`);
 }
 
+async function getGameFocus() {
+  if (state.gfocus) return state.gfocus;
+  try {
+    const rows = state.static
+      ? await api(DATA('game-focus'))
+      : await api('/api/game-focus');
+    if (Array.isArray(rows)) {
+      state.gfocus = rows;
+      return rows;
+    }
+  } catch {}
+  return [];
+}
+
 async function getMustKnow() {
   if (state.mustknow) return state.mustknow;
   try {
@@ -125,7 +139,7 @@ const cardImage = (e) => e.shot || e.image || null;
 
 function card(e, passing, lead, prevSrc, radar) {
   const isGame = radar === 'game';
-  const cls = [passing ? 'pass' : 'fail', lead ? 'lead' : '', isGame ? 'game' : '']
+  const cls = [passing ? 'pass' : 'fail', lead ? 'lead' : '', isGame ? 'game' : '', isGame && cardImage(e) ? '' : 'nocover']
     .join(' ').replace(/\s+/g, ' ').trim();
   const tierBadge = e.tier === 3 ? '<span class="tier3">一手</span>' : '';
   const heat = e.event_sources > 1 ? `<span>${e.event_sources} 源在说</span>` : '';
@@ -138,13 +152,18 @@ function card(e, passing, lead, prevSrc, radar) {
 
   const headline = isGame ? (e.games && e.games[0]) || e.title : e.title;
   // 重点游戏把游戏名当标题、原文章标题退成一行出处；选题则相反。
-  const sub = isGame && (e.games || []).length ? `<p class="art">${esc(e.title)}</p>` : '';
+  // 出处行只在「文章标题 ≠ 游戏名」时才有信息量，否则同一个名字印两遍。
+  const norm = (t) => String(t || '').replace(/[。．.！!？?、,，；;：:\s]/g, '').toLowerCase();
+  const sub = isGame && (e.games || []).length && norm(e.title) !== norm(headline)
+    ? `<p class="art">${esc(e.title)}</p>`
+    : '';
 
   // 封面列永远占位，保证所有行的正文宽度一致；图挂了就把这一格留空。
   const img = isGame ? cardImage(e) : null;
-  const cover = isGame
-    ? `<div class="cover">${img ? `<img src="${esc(img)}" alt="" loading="lazy"
-         onerror="this.closest('.cover').classList.add('nocover');this.remove()" />` : ''}</div>`
+  // 没有图就不占位：空盒子比没图更难看（留白会让整行像缺了一块）。
+  const cover = isGame && img
+    ? `<div class="cover"><img src="${esc(img)}" alt="" loading="lazy"
+         onerror="this.closest('.row').classList.add('nocover');this.remove()" /></div>`
     : '';
 
   return `
@@ -213,6 +232,37 @@ function mustKnowStrip(rows) {
   </section>`;
 }
 
+/** 重点游戏的今日焦点：今天新抓到的标的，不看分数看新鲜度。 */
+function gameFocusStrip(rows) {
+  if (!rows || !rows.length) return '';
+  const open = mkIsOpen();
+  const PREVIEW = 4;
+  const shown = rows.slice(0, open ? rows.length : PREVIEW);
+  const rowOf = (e) => {
+    const name = (e.games && e.games[0]) || e.title;
+    const stage = e.stage_label || '';
+    const meta = [e.total + ' 分', stage, e.source_name].filter(Boolean).join(' · ');
+    return `<a class="mk-row"${e.url ? ` href="${esc(e.url)}" target="_blank" rel="noopener"` : ''}>
+        <span class="mk-t">${esc(name)}${e.fresh ? '<span class="mk-new">新</span>' : ''}</span>
+        <span class="mk-v">${esc(e.verdict || '')}</span>
+        <span class="mk-m">${esc(meta)}</span>
+      </a>`;
+  };
+  return `
+  <section class="mk${open ? '' : ' mk-collapsed'}" id="mk">
+    <div class="mk-grid">
+      <div class="mk-left">
+        <span class="mk-title">今日焦点</span>
+        <span class="mk-meta">${rows.length} 款新发现</span>
+        <button class="mk-toggle" type="button" id="mk-toggle" aria-expanded="${open}">
+          <span class="mk-chev">${open ? '收起 ▴' : '展开 ▾'}</span>
+        </button>
+      </div>
+      <div class="mk-body">${shown.map(rowOf).join('')}</div>
+    </div>
+  </section>`;
+}
+
 async function renderBoard(radar) {
   const el = $(`#view-${radar}`);
   el.innerHTML = '<div class="empty">载入中…</div>';
@@ -225,7 +275,7 @@ async function renderBoard(radar) {
   if (!data.entries.filter((e) => state.all || e.pass !== false).length) {
     const st = await getStats().catch(() => null);
     const noModel = st && typeof st.scored === 'number' && st.scored === 0;
-    const mk0 = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
+    const mk0 = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : radar === 'game' ? gameFocusStrip(await getGameFocus()) : '';
     el.innerHTML = noModel
       ? mk0 + `<div class="empty">
           <strong>打分层还没跑起来。</strong><br /><br />
@@ -241,7 +291,7 @@ async function renderBoard(radar) {
   }
   const list = state.all ? data.entries : data.entries.filter((e) => e.pass !== false);
   const head = '';
-  const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
+  const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : radar === 'game' ? gameFocusStrip(await getGameFocus()) : '';
   el.innerHTML =
     mk +
     head +
