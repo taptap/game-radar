@@ -186,8 +186,8 @@ function mustKnowStrip(rows) {
     const days = Math.max(1, Math.round((new Date(h.last_at) - new Date(h.first_at)) / 86400000));
     const names = String(h.source_names || '').split(' / ').slice(0, 3).join(' / ');
     const lead = showSources ? h.sources : h.heat.toFixed(0);
+    // 每家来源数不单独占一列：焦点区靠标题本身排序，数字反而是噪音。
     return `<a class="mk-row"${h.url ? ` href="${esc(h.url)}" target="_blank" rel="noopener"` : ''}>
-        <span class="mk-s">${lead}</span>
         <span class="mk-t">${esc(h.title)}</span>
         <span class="mk-m">${esc(names)}${days > 1 ? ` · 已持续 ${days} 天` : ''}</span>
       </a>`;
