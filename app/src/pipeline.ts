@@ -65,7 +65,7 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
   // 默认只细评预筛过线的；没有预筛记录的老数据也放进来（首次接入时不会漏）
   const rows = q<PendingItem & { sid: number }>(
     `SELECT i.id AS sid, i.title, i.summary, i.url, i.published_at, i.fetched_at, i.heat_json,
-            s.name AS source_name, s.tier, s.role, ps.game_name AS game_key, p.game_name AS game_name, ps.game_name_alt AS game_alt
+            s.name AS source_name, s.tier, s.role, p.game_name AS game_key, p.game_name AS game_name, p.game_name_alt AS game_alt
      FROM items i
      JOIN sources s ON s.id = i.source_id
      LEFT JOIN scores sc ON sc.item_id = i.id AND sc.radar = ?
