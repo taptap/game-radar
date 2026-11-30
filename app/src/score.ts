@@ -137,11 +137,16 @@ export async function scoreItem(input: ScoreInput, radar: Radar): Promise<ItemSc
     }
   }
 
+  // 结论是这张卡的主体：没有结论，卡片就只剩一个孤零零的分数，读的人不知道凭什么。
+  // 这种情况按失败处理，下一轮重评，而不是把空结论写进库。
+  const verdictText = String(first.verdict ?? '').trim();
+  if (!verdictText) throw new Error('模型没给结论（verdict 为空），按失败重评');
+
   return {
     radar,
     total,
     axes,
-    verdict: String(first.verdict ?? '').slice(0, 200),
+    verdict: verdictText.slice(0, 200),
     angle: first.angle ? String(first.angle).slice(0, 300) : undefined,
     against: first.against ? String(first.against).slice(0, 300) : undefined,
     games: Array.isArray(first.games) ? first.games.filter(Boolean).map(String).slice(0, 6) : [],

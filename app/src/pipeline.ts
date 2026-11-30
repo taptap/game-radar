@@ -82,6 +82,9 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
          OR (? = 'game' AND s.id = 'steam_discover' AND COALESCE(i.published_at, i.fetched_at) >= ?)
        )
        AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.id = 'steam_discover'))
+       -- Steam 商店页只对「重点游戏」有意义：选题雷达要的是能写成稿的事件，
+       -- 一条商店页没有正文，模型只能复述简介，评出来的分没有依据。
+       AND (? = 'game' OR s.id <> 'steam_discover')
      -- 发现层的条目（Steam 榜单扫到的作品）优先评：它们本来就是「值得谈的标的」的候选，
      -- 分数低只是因为没有文章正文，不该因此排在几百条媒体稿后面。
      ORDER BY CASE WHEN s.id = 'steam_discover' THEN 0 ELSE 1 END,
@@ -94,6 +97,7 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
     new Date(Date.now() - Math.max(days, 21) * 86_400_000).toISOString(),
     opts.ignorePrescreen ? 1 : 0,
     PRESCREEN_CUTOFF[opts.radar],
+    opts.radar,
     opts.radar,
     limit
   );
@@ -275,6 +279,8 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
      JOIN sources s ON s.id = i.source_id
      LEFT JOIN prescreen ps ON ps.item_id = i.id AND ps.radar = sc.radar
      WHERE sc.radar = ?
+       -- 选题雷达不收 Steam 商店页：没有正文，只能复述简介，评出来的分没有依据。
+       AND (? = 'game' OR s.id <> 'steam_discover')
        -- 窗口：题目类按发布时间；重点游戏除了发布时间，还认「作品本身还新鲜」——
        -- 发售日在未来、或刚发售 45 天内的作品，就算稿子是一个月前的也仍然值得谈。
        AND (
@@ -298,6 +304,7 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
        AND (? = 'topic' OR i.topic_only = 0)
      ORDER BY sc.total DESC
      LIMIT 400`,
+    radar,
     radar,
     new Date(Date.now() - days * 86_400_000).toISOString(),
     radar,
