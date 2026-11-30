@@ -40,7 +40,7 @@ export function exportStatic(): Record<string, number> {
     for (const radar of ['topic', 'game'] as Radar[]) {
       // 导出时把「没过门槛」的也带上，并算好 pass，让网页自己决定收不收。
       // 否则作品队列常常只有两三条，看着像坏了。
-      const entries = board(radar, { days, limit: 80, onlyPassing: false })
+      const entries = board(radar, { days, limit: 150, onlyPassing: false })
         .filter((e) => e.total >= 55)
         .map((e) => ({
         ...e,

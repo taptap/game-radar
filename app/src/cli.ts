@@ -194,7 +194,8 @@ async function main(): Promise<void> {
       const cl = await cluster();
       log('5/8 预筛（标题粗排，便宜）');
       const pt = await prescreenQueue('topic', { days: 2 });
-      const pg = await prescreenQueue('game', { days: 3 });
+      // 重点游戏的预筛窗口要和打分窗口对得上（7 天），否则 4 天前那篇稿子永远进不了细评
+      const pg = await prescreenQueue('game', { days: 7 });
       log('6/8 翻译英文标题');
       const tr = await translatePending({ limit: 300 });
       log('7/8 细评（五轴打分，只打过线的）');
