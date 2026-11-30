@@ -235,3 +235,15 @@ td.num { font-family: var(--mono); font-size: 12px; color: var(--mute); }
   .row.game .cover { grid-column: 2; padding-top: 8px; }
   .row.game .cover img { width: 140px; }
 }
+
+/* 编辑部圈过的标的：分数不够也保留，用一个小标签说明它为什么还在 */
+.watchtag {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 15px;
+  letter-spacing: .02em;
+}
