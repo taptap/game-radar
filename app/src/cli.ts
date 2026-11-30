@@ -32,6 +32,9 @@ async function main(): Promise<void> {
   switch (cmd) {
     case 'serve': {
       serve();
+      // 服务是常驻的：main() 不能返回，否则 finally 里的 closeDb() 会把数据库关掉，
+      // 页面上的接口就会一直回「database is not open」。
+      await new Promise(() => {});
       return;
     }
 

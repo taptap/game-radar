@@ -66,7 +66,15 @@ export function serve(): void {
         });
       }
 
-      if (path === '/api/hot') return json(res, 200, computeHeat().slice(0, 40));
+      if (path === '/api/hot') {
+        // 今日焦点：和导出脚本同一套门槛（≥3 家在说、且其中 ≥2 家是游戏垂类），
+        // 否则本地跑起来和线上静态页会显示不同的条目。
+        const focus = computeHeat()
+          .filter((e) => e.sources >= 3 && e.media >= 2)
+          .sort((a, b) => b.sources - a.sources || b.heat - a.heat)
+          .slice(0, 8);
+        return json(res, 200, focus);
+      }
 
       if (path === '/api/digests') return json(res, 200, listDigests());
 
