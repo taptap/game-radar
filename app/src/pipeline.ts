@@ -63,21 +63,32 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
   }
 
   // 默认只细评预筛过线的；没有预筛记录的老数据也放进来（首次接入时不会漏）
-  const rows = q<PendingItem & { sid: number }>(
+  const rows = q<PendingItem & { sid: number; src_id: string }>(
     `SELECT i.id AS sid, i.title, i.summary, i.url, i.published_at, i.fetched_at, i.heat_json,
-            s.name AS source_name, s.tier, s.role, p.game_name AS game_key, p.game_name AS game_name, p.game_name_alt AS game_alt
+            s.id AS src_id, s.name AS source_name, s.tier, s.role,
+            -- 发现层的条目没有预筛记录，标题本身就是作品名，直接拿来当 game_name
+            COALESCE(p.game_name, CASE WHEN s.id = 'steam_discover' THEN i.title END) AS game_key,
+            COALESCE(p.game_name, CASE WHEN s.id = 'steam_discover' THEN i.title END) AS game_name,
+            p.game_name_alt AS game_alt
      FROM items i
      JOIN sources s ON s.id = i.source_id
      LEFT JOIN scores sc ON sc.item_id = i.id AND sc.radar = ?
      LEFT JOIN prescreen p ON p.item_id = i.id AND p.radar = ?
      WHERE sc.id IS NULL AND i.is_dup = 0
-       AND COALESCE(i.published_at, i.fetched_at) >= ?
-       AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.name = 'steam_discover'))
+       -- 重点游戏多给 45 天：一条 Steam 商店页的价值由作品本身的新鲜度决定，
+       -- 不是由「我们哪天扫到它」决定。
+       AND (
+         COALESCE(i.published_at, i.fetched_at) >= ?
+         OR (? = 'game' AND s.id = 'steam_discover' AND COALESCE(i.published_at, i.fetched_at) >= ?)
+       )
+       AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.id = 'steam_discover'))
      ORDER BY COALESCE(p.total, 50) DESC, COALESCE(i.published_at, i.fetched_at) DESC
      LIMIT ?`,
     opts.radar,
     opts.radar,
     since,
+    opts.radar,
+    new Date(Date.now() - Math.max(days, 45) * 86_400_000).toISOString(),
     opts.ignorePrescreen ? 1 : 0,
     PRESCREEN_CUTOFF[opts.radar],
     opts.radar,
@@ -95,8 +106,12 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
   let stop = false;
   const workers = Math.max(1, Math.min(8, llmConfig().concurrency * 2));
 
-  const one = async (row: PendingItem & { sid: number }): Promise<void> => {
-    const pf = prefilter(row.title, row.summary);
+  const one = async (row: PendingItem & { sid: number; src_id: string }): Promise<void> => {
+    // 发现层的条目标题就是游戏名（《正午之影》四个字），别拿新闻标题的长度标准去卡它
+    const pf =
+      opts.radar === 'game' && row.src_id === 'steam_discover'
+        ? { pass: true }
+        : prefilter(row.title, row.summary);
     if (!pf.pass) {
       skipped++;
       return;

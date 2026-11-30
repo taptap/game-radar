@@ -95,13 +95,17 @@ export function looksSame(query: string, candidate: string): boolean {
 }
 
 function parseRelease(date: string): string | null {
+  // 一律落成 UTC 零点：Steam 给的是「日历日期」，没有时区含义。
+  // 之前用 new Date(y, m, d) 会按本机时区生成，云端（UTC）和本地（+08:00）算出
+  // 的字符串差一天，盯盘就会把「同一天」误判成改期。
   const cn = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/.exec(date);
   if (cn) {
-    const d = new Date(Number(cn[1]), Number(cn[2]) - 1, Number(cn[3]));
-    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+    const t = Date.UTC(Number(cn[1]), Number(cn[2]) - 1, Number(cn[3]));
+    return new Date(t).toISOString();
   }
   const d = new Date(date);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString();
 }
 
 /** 先按原名搜；查不到再拿「主标题」搜一次（中文独立游戏常在 Steam 上挂了副标题）。 */
@@ -441,11 +445,13 @@ export async function watchGames(opts: { days?: number; limit?: number } = {}): 
       const wasComing = before.comingSoon;
       const wasDate = before.releaseDate?.slice(0, 10) ?? null;
       const nowDate = after.releaseDate?.slice(0, 10) ?? null;
+      // 只有「两个日期都在、并且不一样」才算改期。老快照里没有 releaseDate 的，
+      // 第一次补全不算变化——否则一次跑能刷出八十条假的「改期」。
       if (wasComing && !after.comingSoon && nowDate) kind = '发售';
-      else if (wasComing && after.comingSoon && wasDate !== nowDate) kind = nowDate ? '定档' : '跳票';
-      else if (!wasComing && wasDate !== nowDate && nowDate) kind = '改期';
-    } else if (after.comingSoon && after.releaseDate) {
-      kind = '定档';
+      else if (wasComing && after.comingSoon && !wasDate && nowDate) kind = '定档';
+      else if (wasComing && after.comingSoon && wasDate && !nowDate) kind = '跳票';
+      else if (wasComing && after.comingSoon && wasDate && nowDate && wasDate !== nowDate) kind = '定档';
+      else if (!wasComing && wasDate && nowDate && wasDate !== nowDate) kind = '改期';
     }
 
     if (kind) {
