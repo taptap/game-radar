@@ -109,10 +109,11 @@ async function details(appid: string): Promise<Details | null> {
 
 function ensureSource(): void {
   exec(
-    `INSERT OR IGNORE INTO sources (id, name, role, region, type, url, tier, enabled, interval_min)
-     VALUES (?, ?, 'platform', 'global', 'json', ?, 2, 1, 720)`,
+    `INSERT INTO sources (id, name, role, region, type, url, tier, enabled, interval_min)
+     VALUES (?, ?, 'platform', 'global', 'json', ?, 2, 1, 720)
+     ON CONFLICT(id) DO UPDATE SET enabled = 1, name = excluded.name`,
     SOURCE_ID,
-    'Steam 新发售 / 即将发售 / Demo',
+    'Steam 商店',
     'https://store.steampowered.com/search/'
   );
 }
