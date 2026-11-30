@@ -200,9 +200,9 @@ function mustKnowStrip(rows) {
     <div class="mk-grid">
       <div class="mk-left">
         <span class="mk-title">今日焦点</span>
-        <span class="mk-meta">${top.length} 条多家在说</span>
+        <span class="mk-meta">${top.length} 条在说</span>
         <button class="mk-toggle" type="button" id="mk-toggle" aria-expanded="${open}">
-          <span class="mk-chev">${open ? '收起 ▴' : hidden > 0 ? `展开全部 ${top.length} 条 ▾` : '收起 ▴'}</span>
+          <span class="mk-chev">${open ? '收起 ▴' : '展开 ▾'}</span>
         </button>
       </div>
       <div class="mk-body">

@@ -67,20 +67,24 @@ a { color: inherit; text-decoration: none; }
   margin: 12px 0 4px;
 }
 .mk-grid {
-  display: grid; grid-template-columns: 128px 1fr; gap: 26px;
-  padding: 15px 0 14px; align-items: start;
+  /* 左栏 60 + 间距 24 = 84，正文标题列正好在这条线上（分数列 56 + 间距 28） */
+  display: grid; grid-template-columns: 60px 1fr; gap: 0 24px;
+  padding: 14px 0 13px; align-items: start;
 }
-.mk-left { border-right: 1px solid #e8d9c0; padding-right: 20px; }
-.mk-title { display: block; font-size: 16px; font-weight: 700; color: var(--ink); line-height: 1.25; letter-spacing: 1.5px; }
-.mk-meta { display: block; margin-top: 7px; font-family: var(--mono); font-size: 10px; color: var(--mute); letter-spacing: .02em; }
-.mk-toggle { display: block; margin-top: 12px; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
-.mk-chev { font-family: var(--mono); font-size: 10px; color: var(--accent); letter-spacing: .04em; }
+.mk-left { border-right: 1px solid #e8d9c0; }
+.mk-title {
+  display: block; font-size: 14px; font-weight: 700; color: var(--ink);
+  line-height: 1.65; letter-spacing: 0; white-space: nowrap;
+}
+.mk-meta { display: block; margin-top: 1px; font-family: var(--mono); font-size: 9px; color: var(--mute); white-space: nowrap; }
+.mk-toggle { display: block; margin-top: 9px; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
+.mk-chev { font-family: var(--mono); font-size: 9px; color: var(--accent); white-space: nowrap; }
 .mk-body { padding-right: 2px; }
-.mk-row { display: block; text-decoration: none; padding: 7px 0; }
+.mk-row { display: block; text-decoration: none; padding: 6px 0; }
 .mk-row:first-child { padding-top: 0; }
 .mk-row:last-child { padding-bottom: 0; }
-.mk-t { display: block; font-size: 14.5px; line-height: 1.5; color: var(--ink); }
-.mk-m { display: block; margin-top: 3px; font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: .02em; }
+.mk-t { display: block; font-size: 14.5px; line-height: 1.6; color: var(--ink); }
+.mk-m { display: block; margin-top: 1px; font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: .02em; }
 .mk-row:hover .mk-t { color: var(--accent); }
 .mk-div {
   font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--dim);
