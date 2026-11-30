@@ -145,7 +145,7 @@ async function main(): Promise<void> {
       // 两个雷达的量不一样：选题每天几百条候选，重点游戏只有几十条。
       // 单独给预算，避免一边吃光另一边（之前 game 只评了 12 条就是这么来的）。
       const limitFlag = flag('limit') ? Number(flag('limit')) : null;
-      const limitOf = (r: Radar) => limitFlag ?? (r === 'topic' ? 240 : 180);
+      const limitOf = (r: Radar) => limitFlag ?? (r === 'topic' ? 240 : 280);
       const days = Number(flag('days') ?? 3);
       const out: Record<string, unknown> = {};
       const ignorePrescreen = has('all');
@@ -183,7 +183,7 @@ async function main(): Promise<void> {
       // 两个雷达分开给预算：选题每天候选几百条，重点游戏只有几十条。
       // 共用一个 limit 会让一边吃光另一边（之前重点游戏 0 条就有这个原因）。
       const limitFlag = flag('limit') ? Number(flag('limit')) : null;
-      const limitOf = (r: Radar) => limitFlag ?? (r === 'topic' ? 240 : 180);
+      const limitOf = (r: Radar) => limitFlag ?? (r === 'topic' ? 240 : 280);
       log('1/8 同步信源');
       syncSources();
       log('2/8 抓取媒体与热榜');

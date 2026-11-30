@@ -75,15 +75,23 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
      LEFT JOIN scores sc ON sc.item_id = i.id AND sc.radar = ?
      LEFT JOIN prescreen p ON p.item_id = i.id AND p.radar = ?
      WHERE sc.id IS NULL AND i.is_dup = 0
-       -- 重点游戏多给 45 天：一条 Steam 商店页的价值由作品本身的新鲜度决定，
-       -- 不是由「我们哪天扫到它」决定。窗口在下面算 since 时统一放宽。
-       AND COALESCE(i.published_at, i.fetched_at) >= ?
+       -- 重点游戏：媒体稿回看 7 天（旧稿没有行动价值），Steam 商店页留 21 天——
+       -- 库存里还压着没评的发现层条目，窗口太窄它们永远排不到队。
+       AND (
+         COALESCE(i.published_at, i.fetched_at) >= ?
+         OR (? = 'game' AND s.id = 'steam_discover' AND COALESCE(i.published_at, i.fetched_at) >= ?)
+       )
        AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.id = 'steam_discover'))
-     ORDER BY COALESCE(p.total, 50) DESC, COALESCE(i.published_at, i.fetched_at) DESC
+     -- 发现层的条目（Steam 榜单扫到的作品）优先评：它们本来就是「值得谈的标的」的候选，
+     -- 分数低只是因为没有文章正文，不该因此排在几百条媒体稿后面。
+     ORDER BY CASE WHEN s.id = 'steam_discover' THEN 0 ELSE 1 END,
+              COALESCE(i.published_at, i.fetched_at) DESC, COALESCE(p.total, 50) DESC
      LIMIT ?`,
     opts.radar,
     opts.radar,
-    new Date(Date.now() - Math.max(days, opts.radar === 'game' ? 45 : days) * 86_400_000).toISOString(),
+    new Date(Date.now() - Math.max(days, opts.radar === 'game' ? 7 : days) * 86_400_000).toISOString(),
+    opts.radar,
+    new Date(Date.now() - Math.max(days, 21) * 86_400_000).toISOString(),
     opts.ignorePrescreen ? 1 : 0,
     PRESCREEN_CUTOFF[opts.radar],
     opts.radar,
