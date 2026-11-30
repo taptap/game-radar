@@ -91,7 +91,7 @@ async function loadStats() {
     const when = s.generated_at
       ? new Date(s.generated_at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '';
-    $('#statline').textContent = `${s.items} 条 · ${s.events} 事件 · ${s.sources} 源${when ? ` · 更新 ${when}` : ''}`;
+    if (when) $('#statline').textContent = `更新 ${when}`;
   } catch {}
 }
 
@@ -115,7 +115,8 @@ function card(e, passing, lead, prevSrc, radar) {
     .join(' ').replace(/\s+/g, ' ').trim();
   const tierBadge = e.tier === 3 ? '<span class="tier3">一手</span>' : '';
   const heat = e.event_sources > 1 ? `<span>${e.event_sources} 源在说</span>` : '';
-  const also = (e.also ?? 1) > 1 ? `<span class="also">同事件另有 ${e.also - 1} 篇</span>` : '';
+  const alsoN = (e.also ?? 1) - 1;
+  const also = alsoN > 0 ? `<span class="also">${radar === 'game' ? '同作品另有' : '同事件另有'} ${alsoN} ${radar === 'game' ? '条' : '篇'}</span>` : '';
   const stage = isGame && e.stage_label
     ? `<span class="stage ${stageClass(e.stage_label)}">${esc(e.stage_label)}</span>` : '';
   // 编辑部在 Slack 里圈过的标的：分数不够也保留，标出来免得被当成漏掉的
@@ -218,7 +219,7 @@ async function renderBoard(radar) {
     return;
   }
   const list = state.all ? data.entries : data.entries.filter((e) => e.pass !== false);
-  const head = `<div class="boardbar">近 ${state.days} 天 · ${list.length} 条${state.all ? '候选' : '过门槛'}</div>`;
+  const head = '';
   const mk = radar === 'topic' ? mustKnowStrip(await getHot()) : '';
   el.innerHTML =
     mk +

@@ -340,6 +340,28 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
     if (r.event_id) seenEvent.set(r.event_id, out[out.length - 1]);
     if (out.length >= limit) break;
   }
+  // 重点游戏按「作品」去重：同一款游戏挂两条卡片（84/81 都是《勇者小队全灭了》）对
+  // 「要不要打个电话」毫无增量，只会让人以为有两款。留分最高的那条，其余记进 also。
+  // 选题不这么做——同一游戏的不同事件是不同选题，那是真实信息。
+  if (radar === 'game' && out.length) {
+    const seenGame = new Map<string, BoardEntry>();
+    const deduped: BoardEntry[] = [];
+    for (const e of out) {
+      // 归一化再比：模型给的 game_name 可能带书名号/句号（《勇者小队全灭了。》），
+      // 而游戏的显示名来自 another_model 的 games[0]，两者差一个「。」就不算同一款。
+      const raw = e.game_key || e.games[0] || '';
+      const key = raw.replace(/[《》「」『』()（）\s]/g, '').replace(/[。．.！!？?、,，~～]+$/g, '').toLowerCase() || null;
+      if (key) {
+        const prev = seenGame.get(key);
+        if (prev) { prev.also = (prev.also ?? 1) + 1; continue; }
+        seenGame.set(key, e);
+      }
+      deduped.push(e);
+    }
+    out.length = 0;
+    out.push(...deduped);
+  }
+
   // 重点游戏：把 Steam 状态挂上去。分数是「值不值得谈」，状态是「还来不来得及」，
   // 两者都得露出，不然编辑得逐条点开才知道这个标的是不是已经过期了。
   if (radar === 'game' && out.length) {
