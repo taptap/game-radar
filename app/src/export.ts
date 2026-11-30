@@ -80,10 +80,11 @@ export function exportStatic(): Record<string, number> {
 
   // 今日必知：不看分数，也不按热度排——按「有几个人在说」排。
   // 热度会随 48 小时半衰掉下去，但「五家媒体都在写」这件事本身不会一夜蒸发。
-  // 「今日必知」= 真有多家在说，而且至少有一家游戏垂类媒体也在说。
-  // 少了第二道闸门，微博/抖音/百度/知乎同一条社会新闻就凑满 4 源，会把游戏内容挤出去。
+  // 「今日必知」= 真有多家在说，而且至少有两家游戏垂类媒体在说。
+  // 一道闸门（≥1 家）不够：游民星空/3DM 会转发娱乐社会新闻，一条皮草抵制也能凑 1 家；
+  // 两道（≥2 家）才说明游戏圈内部真的在传，而不是热搜顺带被抄了一条。
   const mustKnow = allHeat
-    .filter((e) => e.sources >= 3 && e.media >= 1)
+    .filter((e) => e.sources >= 3 && e.media >= 2)
     .sort((a, b) => b.sources - a.sources || b.heat - a.heat)
     .slice(0, 8);
   write('mustknow.json', mustKnow);
