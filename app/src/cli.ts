@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { collect } from './collector.ts';
+import { collect, saveItems } from './collector.ts';
 import { backfillAppids, discoverSteam } from './discover.ts';
 import { lookupGame } from './steam.ts';
 import { syncSources, toSourceRow } from './sources.ts';
@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fetchSource } from './collector.ts';
 import { cluster, computeHeat } from './cluster.ts';
 import { scorePending, board, recordRun } from './pipeline.ts';
-import { resolveForPending } from './steam.ts';
+import { resolveForPending, watchGames } from './steam.ts';
 import { translatePending } from './translate.ts';
 import { prescreenQueue } from './prescreen.ts';
 import { buildDigest } from './digest.ts';
@@ -16,7 +16,7 @@ import { serve } from './server.ts';
 import { closeDb, log, nowIso, q } from './db.ts';
 import { hasLlm } from './config.ts';
 import { stats } from './llm.ts';
-import type { Radar } from './types.ts';
+import type { Radar, RawItem } from './types.ts';
 
 const [, , cmd, ...args] = process.argv;
 
@@ -114,6 +114,29 @@ async function main(): Promise<void> {
       // 打分时会自动读缓存，所以这一步只是预热 + 让「首发多少天」可查。
       const n = await resolveForPending('game', Number(flag('limit') ?? 200));
       log(`[steam] 已核对 ${n} 个作品`);
+      return;
+    }
+    case 'watch': {
+      // 盯盘：把库里已有 appid 的作品再查一遍 Steam，挑出定档/改期/发售这类状态变化。
+      // Steam 的「新品榜」看不见这些事，但它们恰恰是「现在可以去谈」的时点。
+      const { checked, changed } = await watchGames({
+        days: Number(flag('days') ?? 90),
+        limit: Number(flag('limit') ?? 80),
+      });
+      log(`[watch] 检查 ${checked} 个作品，状态变化 ${changed.length} 个`);
+      const items: RawItem[] = changed.map((c) => ({
+        sourceId: 'steam_discover',
+        url: `https://store.steampowered.com/app/${c.appid}/`,
+        title: `《${c.name}》${c.kind}：${c.after ?? ''}`,
+        summary: `Steam 状态变化：${c.before ?? '—'} → ${c.after ?? '—'}`,
+        publishedAt: nowIso(),
+        lang: 'zh',
+      }));
+      if (items.length) {
+        const saved = saveItems(items);
+        log(`[watch] 写入 ${saved.inserted} 条（重复 ${saved.dupUrl}）`);
+      }
+      for (const c of changed) log(`   · ${c.name}｜${c.kind}｜${c.before ?? '—'} → ${c.after ?? '—'}`);
       return;
     }
     case 'score': {

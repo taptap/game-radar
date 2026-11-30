@@ -26,6 +26,21 @@ jobs:
         with:
           node-version: '24'
 
+      # 下面两步都在「跑流程」之前：它们产出的条目要能被同一轮的预筛和打分吃到，
+      # 否则当天的定档消息要等到第二天才会上榜。
+
+      # Steam 的「新品榜」看不见定档/改期/发售这类事件，但它们恰恰是
+      # 「现在可以去谈」的时点。每天把库里已有 appid 的作品重新查一遍状态。
+      - name: Steam 状态盯盘（定档 / 改期 / 发售）
+        working-directory: app
+        run: node --disable-warning=ExperimentalWarning src/cli.ts watch --limit=120
+
+      # 编辑部在 Slack「重点游戏发掘与记录」里圈过的作品，云端读不到 Slack（要登录态），
+      # 所以把名单存进仓库，每天让机器按名字去 Steam 查一遍，缺的就补进库。
+      - name: 补录编辑部圈过的作品
+        working-directory: app
+        run: node --disable-warning=ExperimentalWarning src/cli.ts backfill --namesfile=slack-games.txt
+
       - name: 抓取 → 聚簇 → 预筛 → 细评 → 日报
         working-directory: app
         env:
@@ -35,12 +50,6 @@ jobs:
           FETCH_DELAY_MS: '1200'
           LLM_MAX_CALLS_PER_RUN: '950'
         run: node --disable-warning=ExperimentalWarning src/cli.ts run
-
-      # 编辑部在 Slack「重点游戏发掘与记录」里圈过的作品，云端读不到 Slack（要登录态），
-      # 所以把名单存进仓库，每天让机器按名字去 Steam 查一遍，缺的就补进库。
-      - name: 补录编辑部圈过的作品
-        working-directory: app
-        run: node --disable-warning=ExperimentalWarning src/cli.ts backfill --namesfile=slack-games.txt
 
       - name: 导出静态数据
         working-directory: app

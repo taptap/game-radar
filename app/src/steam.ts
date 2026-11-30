@@ -5,7 +5,7 @@
  * 在它眼里长得一样。但对我们来说这两件事差着一整个时间窗：前者是二次事件，后者是抢窗口。
  * 所以要把「发售日 / 已上线天数 / 评价数」从 Steam 查出来，塞进打分输入。
  */
-import { q } from './db.ts';
+import { nowIso, q } from './db.ts';
 import { politeFetch } from './fetch.ts';
 import { log } from './db.ts';
 
@@ -19,6 +19,15 @@ export interface SteamFacts {
   priceYuan: number | null;
   /** 商店页里的实机截图（缩略图 600x338）。用来在看板上替代封面图。 */
   shots?: string[];
+  /** 当前在线人数（Steam 官方接口，实时）。SteamDB 关了以后这是最省事的替代口径。 */
+  players?: number | null;
+  /** SteamSpy 估算的销量区间，如 "0 .. 20,000"。粗，但便宜且免 key。 */
+  owners?: string | null;
+  /** SteamSpy 的正负评价数，用来算好评率（appreviews 接口 302 之后只能这么拿）。 */
+  positive?: number | null;
+  negative?: number | null;
+  /** 在 Steam 官方「最热游玩榜」里的排名（只覆盖 Top 100）。 */
+  topRank?: { rank: number; peak: number } | null;
   fetchedAt: string;
 }
 
@@ -139,6 +148,11 @@ async function appDetails(appid: string): Promise<Omit<SteamFacts, 'query' | 'ma
     reviews: null as number | null,
     priceYuan: null as number | null,
     shots: [] as string[],
+    players: null as number | null,
+    owners: null as string | null,
+    positive: null as number | null,
+    negative: null as number | null,
+    topRank: null as { rank: number; peak: number } | null,
   };
   const r = await politeFetch(`https://store.steampowered.com/api/appdetails?appids=${appid}&cc=cn&l=schinese`);
   if (!r.ok) return out;
@@ -159,7 +173,70 @@ async function appDetails(appid: string): Promise<Omit<SteamFacts, 'query' | 'ma
   } catch {
     /* 忽略 */
   }
+
+  // SteamDB 被 Cloudflare 挡住、appreviews 的中文占比接口也 302 了，
+  // 下面三个是实测还能用的替代口径（都免 key）。
+  const [players, spy, top] = await Promise.all([
+    currentPlayers(appid),
+    steamSpy(appid),
+    mostPlayedRank(appid),
+  ]);
+  out.players = players;
+  out.owners = spy.owners;
+  out.positive = spy.positive;
+  out.negative = spy.negative;
+  out.topRank = top;
   return out;
+}
+
+/** 官方：当前在线人数。 */
+async function currentPlayers(appid: string): Promise<number | null> {
+  try {
+    const r = await politeFetch(
+      `https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=${appid}`
+    );
+    if (!r.ok) return null;
+    const d = JSON.parse(r.body) as { response?: { player_count?: number; result?: number } };
+    return typeof d.response?.player_count === 'number' ? d.response.player_count : null;
+  } catch {
+    return null;
+  }
+}
+
+/** SteamSpy：估算销量区间 + 口碑。新上架的作品常常全是 0，所以要判空。 */
+async function steamSpy(appid: string): Promise<{ owners: string | null; positive: number | null; negative: number | null }> {
+  const empty = { owners: null, positive: null, negative: null };
+  try {
+    const r = await politeFetch(`https://steamspy.com/api.php?request=appdetails&appid=${appid}`);
+    if (!r.ok) return empty;
+    const d = JSON.parse(r.body) as { owners?: string; positive?: number; negative?: number };
+    const owners = d.owners && d.owners !== '0 .. 0' ? d.owners : null;
+    const positive = typeof d.positive === 'number' && d.positive > 0 ? d.positive : null;
+    const negative = typeof d.negative === 'number' && d.negative >= 0 ? d.negative : null;
+    return { owners, positive, negative };
+  } catch {
+    return empty;
+  }
+}
+
+/** 官方最热游玩榜（Top 100），整张榜缓存 6 小时，避免每条游戏都拉一次。 */
+let topCache: { at: number; map: Map<string, { rank: number; peak: number }> } | null = null;
+async function mostPlayedRank(appid: string): Promise<{ rank: number; peak: number } | null> {
+  const now = Date.now();
+  if (!topCache || now - topCache.at > 6 * 3_600_000) {
+    try {
+      const r = await politeFetch('https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/');
+      if (r.ok) {
+        const d = JSON.parse(r.body) as { response?: { ranks?: Array<{ rank: number; appid: number; peak_in_game: number }> } };
+        const map = new Map<string, { rank: number; peak: number }>();
+        for (const x of d.response?.ranks ?? []) map.set(String(x.appid), { rank: x.rank, peak: x.peak_in_game });
+        topCache = { at: now, map };
+      }
+    } catch {
+      /* 榜单拿不到就算了，不影响主流程 */
+    }
+  }
+  return topCache?.map.get(appid) ?? null;
 }
 
 /** 查一个游戏名，带库内缓存（14 天）。查不到也缓存，避免每天都去问一遍。 */
@@ -276,6 +353,13 @@ export function factsLine(f: SteamFacts): string {
     bits.push(`发售日 ${iso}（已上线 ${ageDays(f)} 天）`);
   }
   bits.push(f.reviews === null ? '累计评价数：无（可能刚上架或无人评价）' : `累计评价数 ${f.reviews}`);
+  if (typeof f.positive === 'number' && typeof f.negative === 'number' && f.positive + f.negative > 0) {
+    const rate = Math.round((f.positive / (f.positive + f.negative)) * 1000) / 10;
+    bits.push(`好评率约 ${rate}%（${f.positive + f.negative} 条评价）`);
+  }
+  if (typeof f.players === 'number' && f.players > 0) bits.push(`当前在线约 ${f.players}`);
+  if (f.owners) bits.push(`SteamSpy 估算销量 ${f.owners}`);
+  if (f.topRank) bits.push(`Steam 最热游玩榜第 ${f.topRank.rank}（峰值 ${Math.round(f.topRank.peak / 1000)}k）`);
   if (f.priceYuan !== null) bits.push(`国区售价约 ${f.priceYuan} 元`);
   return `外部事实（非文章内容，来自 Steam）：${bits.join('；')}。`;
 }
@@ -303,4 +387,85 @@ export async function resolveForPending(radar: 'game', limit = 200): Promise<num
   }
   void radar;
   return n;
+}
+
+/**
+ * 盯盘：把库里已经有 appid 的作品，每天重新查一次商店状态，挑出「状态变了」的。
+ *
+ * 解决的是 Steam 榜单抓不到的那类事件——官宣定档、改了发售日、从「即将推出」
+ * 变成「已发售」、开测。这类消息在 Steam 榜单上根本不是一条「新作品」，
+ * 但对我们（要不要去谈）恰恰是最有价值的时点。
+ */
+export interface GameWatch {
+  name: string;
+  appid: string;
+  kind: '定档' | '改期' | '发售' | '跳票';
+  before: string | null;
+  after: string | null;
+}
+
+function releaseLabel(f: SteamFacts): string | null {
+  if (f.comingSoon) return f.releaseDate ? `预计 ${f.releaseDate.slice(0, 10)}` : '日期未定';
+  if (f.releaseDate) return `已发售 ${f.releaseDate.slice(0, 10)}`;
+  return null;
+}
+
+export async function watchGames(opts: { days?: number; limit?: number } = {}): Promise<{
+  checked: number;
+  changed: GameWatch[];
+}> {
+  const days = opts.days ?? 90;
+  const limit = opts.limit ?? 80;
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const rows = q<{ name: string; steam_appid: string; meta_json: string | null }>(
+    `SELECT name, steam_appid, meta_json FROM games
+     WHERE steam_appid IS NOT NULL AND last_at >= ?
+     ORDER BY last_at DESC LIMIT ?`,
+    since,
+    limit
+  );
+
+  const changed: GameWatch[] = [];
+  for (const row of rows) {
+    let before: SteamFacts | null = null;
+    try {
+      before = row.meta_json ? (JSON.parse(row.meta_json) as SteamFacts) : null;
+    } catch {
+      before = null;
+    }
+    const after = await appDetails(row.steam_appid);
+    if (!after.releaseDate && !after.comingSoon) continue;
+
+    let kind: GameWatch['kind'] | null = null;
+    if (before) {
+      const wasComing = before.comingSoon;
+      const wasDate = before.releaseDate?.slice(0, 10) ?? null;
+      const nowDate = after.releaseDate?.slice(0, 10) ?? null;
+      if (wasComing && !after.comingSoon && nowDate) kind = '发售';
+      else if (wasComing && after.comingSoon && wasDate !== nowDate) kind = nowDate ? '定档' : '跳票';
+      else if (!wasComing && wasDate !== nowDate && nowDate) kind = '改期';
+    } else if (after.comingSoon && after.releaseDate) {
+      kind = '定档';
+    }
+
+    if (kind) {
+      changed.push({ name: row.name, appid: row.steam_appid, kind, before: releaseLabel(before ?? ({} as SteamFacts)), after: releaseLabel(after) });
+    }
+
+    // 状态写回缓存，下次比较用的是这一次的快照
+    q(
+      `INSERT INTO games (name, name_cn, stage, steam_appid, first_at, last_at, mentions, meta_json)
+       VALUES (?,?,?,?,?,?,1,?)
+       ON CONFLICT(name) DO UPDATE SET stage=excluded.stage, steam_appid=excluded.steam_appid,
+         meta_json=excluded.meta_json, last_at=excluded.last_at`,
+      row.name,
+      row.name,
+      stageOf(after),
+      row.steam_appid,
+      nowIso(),
+      nowIso(),
+      JSON.stringify(after)
+    );
+  }
+  return { checked: rows.length, changed };
 }

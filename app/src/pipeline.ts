@@ -72,7 +72,7 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
      LEFT JOIN prescreen p ON p.item_id = i.id AND p.radar = ?
      WHERE sc.id IS NULL AND i.is_dup = 0
        AND COALESCE(i.published_at, i.fetched_at) >= ?
-       AND (? = 1 OR p.id IS NULL OR p.total >= ?)
+       AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.name = 'steam_discover'))
      ORDER BY COALESCE(p.total, 50) DESC, COALESCE(i.published_at, i.fetched_at) DESC
      LIMIT ?`,
     opts.radar,
@@ -80,6 +80,7 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
     since,
     opts.ignorePrescreen ? 1 : 0,
     PRESCREEN_CUTOFF[opts.radar],
+    opts.radar,
     limit
   );
 
@@ -255,7 +256,25 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
      JOIN items i ON i.id = sc.item_id
      JOIN sources s ON s.id = i.source_id
      LEFT JOIN prescreen ps ON ps.item_id = i.id AND ps.radar = sc.radar
-     WHERE sc.radar = ? AND COALESCE(i.published_at, i.fetched_at) >= ?
+     WHERE sc.radar = ?
+       -- 窗口：题目类按发布时间；重点游戏除了发布时间，还认「作品本身还新鲜」——
+       -- 发售日在未来、或刚发售 45 天内的作品，就算稿子是一个月前的也仍然值得谈。
+       AND (
+         COALESCE(i.published_at, i.fetched_at) >= ?
+         OR (
+           ? = 'game' AND EXISTS (
+             SELECT 1 FROM games g
+             WHERE g.name = ps.game_name
+               AND (
+                 json_extract(g.meta_json, '$.comingSoon') = 1
+                 OR (
+                   json_extract(g.meta_json, '$.releaseDate') IS NOT NULL
+                   AND julianday('now') - julianday(json_extract(g.meta_json, '$.releaseDate')) BETWEEN -400 AND 45
+                 )
+               )
+           )
+         )
+       )
        AND COALESCE(ps.related, '') <> 'off'
        -- 选题素材（B站 UP 主视频等）不进重点游戏队列
        AND (? = 'topic' OR i.topic_only = 0)
@@ -263,6 +282,7 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
      LIMIT 400`,
     radar,
     new Date(Date.now() - days * 86_400_000).toISOString(),
+    radar,
     radar
   );
 
