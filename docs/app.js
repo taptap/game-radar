@@ -167,6 +167,7 @@ function mustKnowStrip(rows) {
   const top = rows.filter((h) => h.sources >= 3).slice(0, 8);
   const usedIds = new Set(top.map((h) => h.event_id));
   const more = rows.filter((h) => !usedIds.has(h.event_id)).slice(0, 24);
+  const PREVIEW = 4;
   const rowOf = (h, showSources) => {
     const days = Math.max(1, Math.round((new Date(h.last_at) - new Date(h.first_at)) / 86400000));
     const names = String(h.source_names || '').split(' / ').slice(0, 3).join(' / ');
@@ -177,17 +178,23 @@ function mustKnowStrip(rows) {
         <span class="mk-m">${esc(names)}${days > 1 ? ` · 已持续 ${days} 天` : ''}</span>
       </a>`;
   };
+  // 收起时只露前 PREVIEW 条，展开露全部；单一来源那批只在展开后出现。
+  const shown = top.slice(0, open ? top.length : PREVIEW);
+  const hidden = top.length - shown.length;
   return `
   <section class="mk${open ? '' : ' mk-collapsed'}" id="mk">
-    <button class="mk-head" type="button" id="mk-toggle" aria-expanded="${open}">
-      <b>今日必知</b>
-      <span class="mk-sub">${top.length} 条多家在说 · 另有 ${more.length} 条单一来源在涨</span>
-      <span class="mk-chev">${open ? '收起 ▴' : '展开 ▾'}</span>
-    </button>
-    <div class="mk-body">
-      <div class="mk-note">左边数字＝几家在说（3 家以上算「全网在说」）；下面第二部分按热度排，数字是热度值</div>
-      ${top.map((h) => rowOf(h, true)).join('')}
-      ${more.length ? `<div class="mk-div">单一来源，但热度在涨</div>${more.map((h) => rowOf(h, false)).join('')}` : ''}
+    <div class="mk-grid">
+      <div class="mk-left">
+        <span class="mk-title">今日焦点</span>
+        <span class="mk-meta">${top.length} 条多家在说</span>
+        <button class="mk-toggle" type="button" id="mk-toggle" aria-expanded="${open}">
+          <span class="mk-chev">${open ? '收起 ▴' : hidden > 0 ? `展开全部 ${top.length} 条 ▾` : '收起 ▴'}</span>
+        </button>
+      </div>
+      <div class="mk-body">
+        ${shown.map((h) => rowOf(h, true)).join('')}
+        ${open && more.length ? `<div class="mk-div">单一来源，但热度在涨</div>${more.map((h) => rowOf(h, false)).join('')}` : ''}
+      </div>
     </div>
   </section>`;
 }
@@ -412,14 +419,12 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('#mk-toggle');
   if (!t) return;
-  const sec = t.closest('.mk');
-  const open = sec.classList.toggle('mk-collapsed') === false;
-  t.setAttribute('aria-expanded', String(open));
-  const chev = t.querySelector('.mk-chev');
-  if (chev) chev.textContent = open ? '收起 ▴' : '展开 ▾';
+  // 收起时只渲染前 4 条（HTML 里就没有其余条目），所以展开必须重绘，不能靠 CSS 显隐。
+  const open = !mkIsOpen();
   try {
     localStorage.setItem(MK_KEY, open ? '1' : '0');
   } catch {}
+  if (state.view === 'topic' || state.view === 'game') RENDER[state.view]();
 });
 
 document.addEventListener('click', async (e) => {
