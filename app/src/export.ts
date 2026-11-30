@@ -31,6 +31,21 @@ function write(name: string, data: unknown): void {
  * 导出静态数据。给「没有常开机器」的用法：GitHub Actions 定时跑完，
  * 把结果写成 JSON 一起提交，看板就变成纯静态页，任何静态托管都能放。
  */
+/** 编辑部在 Slack 里圈过的作品（appid）。这些标的不该因为分数低就从看板上消失。 */
+function watchAppids(): Set<string> {
+  try {
+    const p = join(APP_ROOT, 'slack-appids.txt');
+    return new Set(
+      readFileSync(p, 'utf8')
+        .split(/\n/)
+        .map((x) => x.trim())
+        .filter((x) => /^\d+$/.test(x))
+    );
+  } catch {
+    return new Set();
+  }
+}
+
 export function exportStatic(): Record<string, number> {
   mkdirSync(OUT, { recursive: true });
 
@@ -40,12 +55,19 @@ export function exportStatic(): Record<string, number> {
     for (const radar of ['topic', 'game'] as Radar[]) {
       // 导出时把「没过门槛」的也带上，并算好 pass，让网页自己决定收不收。
       // 否则作品队列常常只有两三条，看着像坏了。
-      const entries = board(radar, { days, limit: 150, onlyPassing: false })
-        .filter((e) => e.total >= 55)
+      const all = board(radar, { days, limit: 400, onlyPassing: false });
+      const watch = radar === 'game' ? watchAppids() : new Set<string>();
+      const isWatch = (e: { appid?: number | null }) => !!e.appid && watch.has(String(e.appid));
+      // 编辑部圈过的标的一律保留（哪怕分数不够），其余按分数取前 150。
+      const picked = all.filter(isWatch);
+      const rest = all.filter((e) => !isWatch(e)).filter((e) => e.total >= 55).slice(0, Math.max(0, 150 - picked.length));
+      const entries = [...picked, ...rest]
+        .sort((a, b) => b.total - a.total)
         .map((e) => ({
-        ...e,
-        pass: e.total >= thresholdFor(radar, e.tier),
-      }));
+          ...e,
+          watch: isWatch(e) || undefined,
+          pass: e.total >= thresholdFor(radar, e.tier),
+        }));
       write(`${radar}-${days}.json`, { radar, days, entries });
       if (days === (radar === 'game' ? 14 : 3)) counts[radar] = entries.filter((e) => e.pass).length;
     }

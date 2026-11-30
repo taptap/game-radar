@@ -118,6 +118,8 @@ function card(e, passing, lead, prevSrc, radar) {
   const also = (e.also ?? 1) > 1 ? `<span class="also">同事件另有 ${e.also - 1} 篇</span>` : '';
   const stage = isGame && e.stage_label
     ? `<span class="stage ${stageClass(e.stage_label)}">${esc(e.stage_label)}</span>` : '';
+  // 编辑部在 Slack 里圈过的标的：分数不够也保留，标出来免得被当成漏掉的
+  const watchTag = e.watch ? '<span class="watchtag">编辑部圈过</span>' : '';
 
   const headline = isGame ? (e.games && e.games[0]) || e.title : e.title;
   // 重点游戏把游戏名当标题、原文章标题退成一行出处；选题则相反。
@@ -137,7 +139,7 @@ function card(e, passing, lead, prevSrc, radar) {
       <h3><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(headline)}</a></h3>
       ${e.verdict ? `<p class="v">${esc(e.verdict)}</p>` : ''}
       <div class="m">
-        ${stage}
+        ${watchTag}${stage}
         ${e.source_name && e.source_name !== prevSrc ? `<span class="src">${esc(e.source_name)}${tierBadge}</span>` : ''}
         <span>${e.published_at ? relTime(e.published_at) : e.rank ? `榜 #${e.rank}` : '时间未知'}</span>
         ${heat}${also}
