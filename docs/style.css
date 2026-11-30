@@ -67,17 +67,17 @@ a { color: inherit; text-decoration: none; }
   margin: 12px 0 4px;
 }
 .mk-grid {
-  /* 左栏 60 + 间距 24 = 84，正文标题列正好在这条线上（分数列 56 + 间距 28） */
-  display: grid; grid-template-columns: 60px 1fr; gap: 0 24px;
-  padding: 14px 0 13px; align-items: start;
+  /* 这是块卡片：内边距四边对称，所有内容相对色块对齐，不再去迁就正文的列 */
+  display: grid; grid-template-columns: 78px 1fr; gap: 0 20px;
+  padding: 16px 20px 15px; align-items: stretch;
 }
-.mk-left { border-right: 1px solid #e8d9c0; }
+.mk-left { border-right: 1px solid #e8d9c0; padding-right: 20px; }
 .mk-title {
   display: block; font-size: 14px; font-weight: 700; color: var(--ink);
-  line-height: 1.65; letter-spacing: 0; white-space: nowrap;
+  line-height: 1.6; letter-spacing: 0; white-space: nowrap;
 }
-.mk-meta { display: block; margin-top: 1px; font-family: var(--mono); font-size: 9px; color: var(--mute); white-space: nowrap; }
-.mk-toggle { display: block; margin-top: 9px; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
+.mk-meta { display: block; margin-top: 3px; font-family: var(--mono); font-size: 9px; color: var(--mute); white-space: nowrap; }
+.mk-toggle { display: block; margin-top: 12px; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
 .mk-chev { font-family: var(--mono); font-size: 9px; color: var(--accent); white-space: nowrap; }
 .mk-body { padding-right: 2px; }
 .mk-row { display: block; text-decoration: none; padding: 6px 0; }
