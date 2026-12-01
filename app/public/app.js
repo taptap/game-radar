@@ -139,8 +139,13 @@ const cardImage = (e) => e.shot || e.image || null;
 
 // 老版本提示词会把「为什么值得看一眼：」这类引语抄进结论，新分数已剥掉，
 // 这里再兜一层，保证旧数据也不会把引语当前缀印出来。
-const cleanVerdict = (v) => String(v || '')
-  .replace(/^(为什么值得看一眼|值得看一眼的事实|值得看一眼|结论|一句话结论|事实|本条事实)\s*[：:]\s*/, '');
+const cleanVerdict = (v) => {
+  const cleaned = String(v || '').replace(/^(为什么值得看一眼|值得看一眼的事实|值得看一眼|结论|一句话结论|事实|本条事实)\s*[：:]\s*/, '');
+  // 零值和缺失不占位数：评价 0 条 / 暂无 X / 无开发组信息 / 未披露 …
+  const drop = /评价\s*0\s*条|暂无|无[\u4e00-\u9fa5]{0,6}(信息|数据|履历|评测|评价)|未披露|未标注|未公布|未知|0\s*万播放|0\s*播放|几乎没人拍/;
+  const parts = cleaned.split(/[；;]/).map((x) => x.trim()).filter((x) => x && !drop.test(x));
+  return parts.join('；') || cleaned;
+};
 
 function card(e, passing, lead, prevSrc, radar) {
   const isGame = radar === 'game';

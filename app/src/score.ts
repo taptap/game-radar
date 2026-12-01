@@ -87,6 +87,15 @@ function recompute(radar: Radar, axes: AxisScore[]): number {
 /** 总分到这条线以上，也要独立再打一遍。 */
 const HIGH_SCORE_RECHECK = 82;
 
+/** 结论行是「事实速览」，不是状态清单：零值（评价 0 条）和缺失（无开发组信息）都该删掉。 */
+function pruneVerdict(v: string): string {
+  const cleaned = v.replace(/^(为什么值得看一眼|值得看一眼的事实|值得看一眼|结论|一句话结论)\s*[：:]\s*/, '');
+  const drop = /评价\s*0\s*条|暂无|无[\u4e00-\u9fa5]{0,6}(信息|数据|履历|评测|评价)|未披露|未标注|未公布|未知|0\s*万播放|0\s*播放|几乎没人拍/;
+  const parts = cleaned.split(/[；;]/).map((x) => x.trim()).filter((x) => x && !drop.test(x));
+  const out = parts.join('；');
+  return out || cleaned;
+}
+
 export async function scoreItem(input: ScoreInput, radar: Radar): Promise<ItemScore | null> {
   const cfg = llmConfig();
   const system = prompt(radar === 'topic' ? 'radar-topic.md' : 'radar-game.md');
@@ -155,9 +164,7 @@ export async function scoreItem(input: ScoreInput, radar: Radar): Promise<ItemSc
   // 结论是这张卡的主体：没有结论，卡片就只剩一个孤零零的分数，读的人不知道凭什么。
   // 这种情况按失败处理，下一轮重评，而不是把空结论写进库。
   // 模型爱把提示词的用词当开头抄一遍（「为什么值得看一眼：…」），卡片上不需要这层壳。
-  const verdictText = String(first.verdict ?? '')
-    .trim()
-    .replace(/^(为什么值得看一眼|值得看一眼的事实|值得看一眼|结论|一句话结论)\s*[：:]\s*/, '');
+  const verdictText = pruneVerdict(String(first.verdict ?? '').trim());
   if (!verdictText) throw new Error('模型没给结论（verdict 为空），按失败重评');
 
   return {
