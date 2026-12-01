@@ -15,3 +15,6 @@ node_modules/
 *.tmp
 design/
 .deja/
+
+# Actions 缓存暂存目录（别跟着提交，一份 40MB）
+.cache-db/

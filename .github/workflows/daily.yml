@@ -27,13 +27,29 @@ jobs:
       # radar.db 是唯一会被每天改写的二进制状态（45MB 左右）。以前它跟着仓库提交，
       # 每天给 .git 增加 15–20MB，一个月就 700MB。改成用 Actions 缓存传递：
       # 缓存按前缀命中最近一次，7 天不访问才过期，而我们是每天跑一次。
-      - name: 取回上次的数据库
+      # 缓存先取到 staging，别直接覆盖 checkout 里的库：
+      # 之前出现过「仓库里放了一份完整库播种，却被缓存里的旧库覆盖」的事故。
+      - name: 取回上次的数据库（staging）
         uses: actions/cache@v4
         with:
-          path: app/data/radar.db
+          path: .cache-db/radar.db
           key: radar-db-${{ github.run_id }}
           restore-keys: |
             radar-db-
+
+      - name: 选一份更大的库用（缓存 vs 仓库）
+        run: |
+          set -e
+          mkdir -p app/data
+          if [ -f .cache-db/radar.db ] && [ -f app/data/radar.db ]; then
+            a=$(stat -f%z .cache-db/radar.db 2>/dev/null || stat -c%s .cache-db/radar.db)
+            b=$(stat -f%z app/data/radar.db 2>/dev/null || stat -c%s app/data/radar.db)
+            if [ "$a" -gt "$b" ]; then cp .cache-db/radar.db app/data/radar.db; echo "用缓存库（$a 字节 > $b 字节）"; else echo "用仓库库（$b 字节 >= $a 字节）"; fi
+          elif [ -f .cache-db/radar.db ]; then
+            cp .cache-db/radar.db app/data/radar.db; echo "只有缓存库，已复制"
+          else
+            echo "没有缓存库，用仓库里的"
+          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -77,6 +93,15 @@ jobs:
       - name: 压实数据库
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts vacuum
+
+      # actions/cache 的 post-job 保存的是它自己那份 path，
+      # 所以要把这一轮跑完的库拷回 staging，否则缓存里永远是上一次的旧库。
+      - name: 把本轮结果放回缓存目录
+        run: |
+          set -e
+          mkdir -p .cache-db
+          cp app/data/radar.db .cache-db/radar.db
+          ls -lh .cache-db/radar.db | awk '{print "待缓存库大小:", $5}'
 
       - name: 同步静态站到 docs/
         run: |
