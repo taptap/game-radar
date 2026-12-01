@@ -156,7 +156,8 @@ function card(e, passing, lead, prevSrc, radar) {
   const heat = e.event_sources > 1 ? `<span>${e.event_sources} 源在说</span>` : '';
   const alsoN = (e.also ?? 1) - 1;
   const also = alsoN > 0 ? `<span class="also">${radar === 'game' ? '同作品另有' : '同事件另有'} ${alsoN} ${radar === 'game' ? '条' : '篇'}</span>` : '';
-  const stage = isGame && e.stage_label
+  // 「Steam 查不到」是我们的检索结果，不是作品的状态——别挂在卡片上让人以为是游戏的问题
+  const stage = isGame && e.stage_label && e.stage_label !== 'Steam 查不到'
     ? `<span class="stage ${stageClass(e.stage_label)}">${esc(e.stage_label)}</span>` : '';
   // 编辑部在 Slack 里圈过的标的：分数不够也保留，标出来免得被当成漏掉的
   const watchTag = e.watch ? '<span class="watchtag">编辑部圈过</span>' : '';
