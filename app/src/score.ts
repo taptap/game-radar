@@ -148,6 +148,14 @@ export async function scoreItem(input: ScoreInput, radar: Radar): Promise<ItemSc
     total = Math.min(total, capped);
   }
 
+  // 品质地板：没有任何外部证据（评价/评测/实机）的作品，其余四项再好也只是「可能能谈」，
+  // 不是「值得谈」。所以品质 2 分封顶 55、3 分封顶 72 —— 让它排在门槛之下先观察。
+  if (radar === 'game') {
+    const q = axes.find((a) => a.key === 'quality')?.score ?? 0;
+    if (q <= 2) total = Math.min(total, 55);
+    else if (q === 3) total = Math.min(total, 72);
+  }
+
   // 时间窗硬闸：已上线超过一年、又不是进入新地区/新平台的事件，不该占重点游戏队列。
   // 提示词里写了这条，但模型会偶尔越过去，所以在这里兜一道，保证「老游戏」压不到门槛以上。
   if (radar === 'game' && input.facts) {

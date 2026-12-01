@@ -249,6 +249,7 @@ export interface BoardEntry {
   scored_at: string;
   /** 同事件的其它篇数。同一件事被十家媒体写，榜上只该占一行。 */
   also?: number;
+  quality?: number;
   /** 重点游戏专用：预筛阶段抽出的规范游戏名（Steam 查询用的就是它）。 */
   game_key?: string | null;
   /** 重点游戏专用：Steam appid（用来拼封面图）。 */
@@ -338,10 +339,13 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
     }
     const h = r.event_id ? heatMap.get(r.event_id) : undefined;
     const { axes_json, games_json, heat_json, ...rest } = r;
+    const parsedAxes = JSON.parse(axes_json) as Array<{ key: string; score: number; why: string }>;
+    const quality = parsedAxes.find((a) => a.key === 'quality')?.score ?? 0;
     out.push({
       ...rest,
+      quality,
       games: games_json ? (JSON.parse(games_json) as string[]) : [],
-      axes: JSON.parse(axes_json) as Array<{ key: string; score: number; why: string }>,
+      axes: parsedAxes,
       rank: heat_json ? (JSON.parse(heat_json) as { rank?: number }).rank ?? null : null,
       event_heat: h?.heat ?? null,
       event_sources: h?.sources ?? null,

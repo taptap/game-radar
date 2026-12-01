@@ -103,6 +103,9 @@ export function buildGameFocus(limit = 8) {
     // Steam 每天新上架几百个没人知道的小透明。只有商店页、没人评、国内也没人看，
     // 就不该占焦点位——它留在下面的榜单里，想翻能翻到。
     if (storeOnly && !strong) return null;
+    // 品质没有外部证据（评价/评测/实机）就不进焦点：焦点是「今天值得看一眼」，
+    // 不是「今天有个新东西上架了」。它们留在下面的榜单里。
+    if ((e.quality ?? 0) < 3) return null;
     if (curated) return '策展名单';
 
     if (s.sources >= 2) {
@@ -127,10 +130,21 @@ export function buildGameFocus(limit = 8) {
     .sort((a, b) => b.total - a.total); // 有由头之后，仍然按分数排——由头只决定谁进来，不决定顺序
   // 由头不够三条时，允许补「今天首次进库」，但要明说，而不是假装它很新鲜。
   const picked = [...withReason];
+  // 凑数只能拿「真的刚上/还没上」的来凑，不能把两年前的游戏塞回来充数——
+  // 焦点区空着，比放一条「今天首次进库」的老游戏诚实。
+  const isNewish = (e: (typeof gameAll)[number]) =>
+    /尚未发售/.test(e.stage_label || '') ||
+    (() => {
+      const m = /首发\s*(\d+)\s*天/.exec(e.stage_label || '');
+      return !!m && Number(m[1]) <= 14;
+    })();
   for (const e of [...fresh, ...recent]) {
     if (picked.length >= Math.min(limit, 3)) break;
     if (picked.some((p) => p.item_id === e.item_id)) continue;
-    picked.push({ ...e, why: '今天首次进库' });
+    if ((e.quality ?? 0) < 3 || !isNewish(e)) continue;
+    const st = e.stage_label || '';
+    const nm = /首发\s*(\d+)\s*天/.exec(st);
+    picked.push({ ...e, why: /尚未发售/.test(st) ? '未发售' : nm ? `首发 ${nm[1]} 天` : '今天首次进库' });
   }
   return picked.slice(0, limit).map((e) => ({
     ...e,
