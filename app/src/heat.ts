@@ -16,6 +16,8 @@ const CACHE_HOURS = 24;
 
 export function biliLine(h: BiliHeat): string {
   const wan = (n: number) => `${(n / 10000).toFixed(1)} 万`;
+  // 一条相关视频都没有就当作「没有这个事实」，不要输出「0 条 / 0 播放」这种占位。
+  if (!h.top.length || h.totalPlays <= 0) return '';
   const head = h.top[0];
   const parts = [`B站站内搜索：头部 ${h.top.length} 条视频合计 ${wan(h.totalPlays)}播放`];
   if (head) parts.push(`最高《${head.title.slice(0, 28)}》${wan(head.plays)}播放`);
