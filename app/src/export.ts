@@ -72,14 +72,20 @@ export function buildGameFocus(limit = 8) {
     const m = /首发\s*(\d+)\s*天/.exec(label);
     if (m && Number(m[1]) <= 14) return `首发 ${m[1]} 天`;
     if ((e.event_sources ?? 0) >= 2) return `${e.event_sources} 家在说`;
+    // B站播放量只对小体量成立：GTA6、火焰纹章这种老牌大作，站内几百万播放是历史积累，
+    // 不是「国内刚发现它」。所以要求：有 Steam 页面，且评价数在 5000 条以内（真小体量）。
     const b = /B站站内搜索：头部 5 条视频合计\s*([\d.]+)\s*万播放/.exec(e.facts || '');
-    if (b && Number(b[1]) >= 10) return `B站 ${b[1]} 万播放`;
+    const rv = /累计评价数[：:]\s*(\d+)/.exec(e.facts || '');
+    const reviews = rv ? Number(rv[1]) : NaN;
+    const small = e.appid && Number.isFinite(reviews) && reviews > 0 && reviews < 5000;
+    if (b && Number(b[1]) >= 10 && small) return `B站 ${b[1]} 万播放`;
     if (/定档|发售日|跳票|开测|试玩|Demo|上架|更新/i.test(e.title)) return '新动向';
     return null;
   };
   const withReason = [...fresh, ...recent]
     .map((e) => ({ ...e, why: reasonOf(e) }))
-    .filter((e) => e.why);
+    .filter((e) => e.why)
+    .sort((a, b) => b.total - a.total); // 有由头之后，仍然按分数排——由头只决定谁进来，不决定顺序
   // 由头不够三条时，允许补「今天首次进库」，但要明说，而不是假装它很新鲜。
   const picked = [...withReason];
   for (const e of [...fresh, ...recent]) {

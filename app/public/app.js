@@ -137,6 +137,11 @@ function stageClass(label) {
  *  两边都不用 capsule 封面——那是宣传物料，看不出游戏长什么样。 */
 const cardImage = (e) => e.shot || e.image || null;
 
+// 老版本提示词会把「为什么值得看一眼：」这类引语抄进结论，新分数已剥掉，
+// 这里再兜一层，保证旧数据也不会把引语当前缀印出来。
+const cleanVerdict = (v) => String(v || '')
+  .replace(/^(为什么值得看一眼|值得看一眼的事实|值得看一眼|结论|一句话结论|事实|本条事实)\s*[：:]\s*/, '');
+
 function card(e, passing, lead, prevSrc, radar) {
   const isGame = radar === 'game';
   const cls = [passing ? 'pass' : 'fail', lead ? 'lead' : '', isGame ? 'game' : '', isGame && cardImage(e) ? '' : 'nocover']
@@ -169,7 +174,7 @@ function card(e, passing, lead, prevSrc, radar) {
     <div class="s">${Math.round(e.total)}</div>
     <div class="b">
       <h3><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(headline)}</a></h3>
-      ${e.verdict ? `<p class="v">${esc(e.verdict)}</p>` : ''}
+      ${cleanVerdict(e.verdict) ? `<p class="v">${esc(cleanVerdict(e.verdict))}</p>` : ''}
       <div class="m">
         ${watchTag}${stage}
         ${e.source_name && e.source_name !== prevSrc ? `<span class="src">${esc(e.source_name)}${tierBadge}</span>` : ''}
@@ -245,7 +250,7 @@ function gameFocusStrip(rows) {
     const why = e.why ? `<span class="mk-why">${esc(e.why)}</span>` : '';
     return `<a class="mk-row"${e.url ? ` href="${esc(e.url)}" target="_blank" rel="noopener"` : ''}>
         <span class="mk-t">${esc(name)}${e.fresh ? '<span class="mk-new">新</span>' : ''}</span>
-        <span class="mk-v">${esc(e.verdict || '')}</span>
+        <span class="mk-v">${esc(cleanVerdict(e.verdict))}</span>
         <span class="mk-m">${why}${esc(meta)}</span>
       </a>`;
   };
