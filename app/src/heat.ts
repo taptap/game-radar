@@ -14,14 +14,32 @@ import { log, q } from './db.ts';
 
 const CACHE_HOURS = 24;
 
-export function biliLine(h: BiliHeat): string {
+/**
+ * 只保留标题里真的出现这款游戏名的视频。
+ * B站搜索对长尾词会分词兜底，把「央视曝光交友软件」「同名音乐视频」这类无关内容混进来，
+ * 直接算总播放量会得到「17.5 万播放，最高一条为无关视频」这种自相矛盾的事实。
+ */
+function relatedOnly(h: BiliHeat, name?: string): BiliHeat {
+  if (!name) return h;
+  const tokens = (name.match(/[\u4e00-\u9fa5]{2,}|[a-z0-9]{3,}/gi) ?? []).map((t) => t.toLowerCase());
+  if (!tokens.length) return h;
+  const top = h.top.filter((v) => {
+    const t = `${v.title} ${v.author ?? ''}`.toLowerCase();
+    return tokens.some((tok) => t.includes(tok));
+  });
+  if (top.length === h.top.length) return h;
+  return { ...h, top, totalPlays: top.reduce((n, v) => n + (v.plays || 0), 0), vids: top.length };
+}
+
+export function biliLine(h: BiliHeat, name?: string): string {
   const wan = (n: number) => `${(n / 10000).toFixed(1)} 万`;
+  const rel = relatedOnly(h, name);
   // 一条相关视频都没有就当作「没有这个事实」，不要输出「0 条 / 0 播放」这种占位。
-  if (!h.top.length || h.totalPlays <= 0) return '';
-  const head = h.top[0];
-  const parts = [`B站站内搜索：头部 ${h.top.length} 条视频合计 ${wan(h.totalPlays)}播放`];
+  if (!rel.top.length || rel.totalPlays <= 0) return '';
+  const head = rel.top[0];
+  const parts = [`B站站内搜索：头部 ${rel.top.length} 条视频合计 ${wan(rel.totalPlays)}播放`];
   if (head) parts.push(`最高《${head.title.slice(0, 28)}》${wan(head.plays)}播放`);
-  if (h.vids < 3) parts.push('相关视频很少，国内几乎没人拍');
+  if (rel.vids < 3) parts.push('相关视频很少，国内几乎没人拍');
   return parts.join('；');
 }
 

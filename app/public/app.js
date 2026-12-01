@@ -324,9 +324,13 @@ async function renderBoard(radar) {
         </div>`;
     return;
   }
-  const list = state.all ? data.entries : data.entries.filter((e) => e.pass !== false);
+  const focusRows = radar === 'game' ? await getGameFocus() : [];
+  const focusIds = new Set(focusRows.map((r) => r.item_id));
+  const list = (state.all ? data.entries : data.entries.filter((e) => e.pass !== false))
+    // 已经在「今日焦点」里露过面的，不在下面的清单里重复一遍
+    .filter((e) => !focusIds.has(e.item_id));
   const head = '';
-  const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : radar === 'game' ? gameFocusStrip(await getGameFocus()) : '';
+  const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : radar === 'game' ? gameFocusStrip(focusRows) : '';
   const ris = radar === 'game' ? risingStrip(await getRising()) : '';
   el.innerHTML =
     mk +

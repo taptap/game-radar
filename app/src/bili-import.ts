@@ -49,7 +49,11 @@ async function guessNames(videos: BiliVideo[]): Promise<Array<string | null>> {
   for (let i = 0; i < videos.length; i += BATCH) {
     const chunk = videos.slice(i, i + BATCH);
     const lines = chunk
-      .map((v, k) => `${k + 1}. 标题：${v.title}\n   简介：${(v.description || '').slice(0, 120)}`)
+      // 标签里经常直接写着游戏名（UP 主习惯挂 #游戏名），比标题和简介都准
+      .map(
+        (v, k) =>
+          `${k + 1}. 标题：${v.title}\n   标签：${(v.tag || '').slice(0, 60)}\n   简介：${(v.description || '').slice(0, 120)}`
+      )
       .join('\n');
     const res = await chatJson<{ games: Array<{ i: number; name: string | null }> }>(
       `下面是一批 B 站游戏视频。请判断每个视频讲的**具体是哪一款游戏**。
@@ -141,7 +145,7 @@ export async function importBiliDiscover(opts: { days?: number; minPlays?: numbe
     const v = videos[i];
     // 带上视频标题+简介当上下文：中文独立游戏名常和 Steam 名对不上，
     // 靠正文里的拉丁片段（英文原名）反而能命中。
-    const facts = await lookupGame(name, { context: `${v.title} ${v.description ?? ''}` });
+    const facts = await lookupGame(name, { context: `${v.title} ${v.tag ?? ''} ${v.description ?? ''}` });
     if (!facts.appid) continue;
     // 评价数过万的已经是成熟作品，不属「发现」范畴
     if ((facts.reviews ?? 0) > 50_000) continue;

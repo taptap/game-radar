@@ -151,7 +151,7 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
         // B站：国内到底有没有人在看（判断是不是首曝窗口）
         try {
           const h = await biliHeatFor(row.game_name);
-          if (h && h.top.length) parts.push(biliLine(h));
+          if (h && h.top.length) parts.push(biliLine(h, row.game_name ?? undefined));
         } catch (e) {
           log(`[bili] ${row.game_name} 查询失败：${e instanceof Error ? e.message : String(e)}`);
         }
