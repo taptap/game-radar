@@ -66,12 +66,22 @@ export function buildGameFocus(limit = 8) {
     .sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at)) || b.total - a.total);
   // 「今天抓到」本身不是理由。它得有个由头：还没发售（接触窗口）、刚首发、
   // 今天不止一家在说、或者国内刚起量（B站播放）。说不上由头的，留在下面的榜单里，不占焦点位。
+  // 光有「它刚上架」不算新动向——Steam 每天新上架几百个没人知道的小透明。
+  // 必须有人真的在关注它，才配进焦点：评价数、B站讨论、或多家来源在说。
+  const attention = (e: (typeof gameAll)[number]): boolean => {
+    if ((e.event_sources ?? 0) >= 2) return true;
+    const rv = /累计评价数[：:]\s*(\d+)/.exec(e.facts || '');
+    if (rv && Number(rv[1]) >= 20) return true;
+    const b = /合计\s*([\d.]+)\s*万播放/.exec(e.facts || '');
+    return Boolean(b && Number(b[1]) >= 5);
+  };
   const reasonOf = (e: (typeof gameAll)[number]): string | null => {
     const label = e.stage_label || '';
-    if (/尚未发售/.test(label)) return '未发售';
-    const m = /首发\s*(\d+)\s*天/.exec(label);
-    if (m && Number(m[1]) <= 14) return `首发 ${m[1]} 天`;
     if ((e.event_sources ?? 0) >= 2) return `${e.event_sources} 家在说`;
+    // 下面这些是「时间型由头」：还得有人关注才算数
+    if (/尚未发售/.test(label)) return attention(e) ? '未发售' : null;
+    const m = /首发\s*(\d+)\s*天/.exec(label);
+    if (m && Number(m[1]) <= 14) return attention(e) ? `首发 ${m[1]} 天` : null;
     // B站播放量只对小体量成立：GTA6、火焰纹章这种老牌大作，站内几百万播放是历史积累，
     // 不是「国内刚发现它」。所以要求：有 Steam 页面，且评价数在 5000 条以内（真小体量）。
     const b = /B站站内搜索：头部 5 条视频合计\s*([\d.]+)\s*万播放/.exec(e.facts || '');
@@ -79,7 +89,7 @@ export function buildGameFocus(limit = 8) {
     const reviews = rv ? Number(rv[1]) : NaN;
     const small = e.appid && Number.isFinite(reviews) && reviews > 0 && reviews < 5000;
     if (b && Number(b[1]) >= 10 && small) return `B站 ${b[1]} 万播放`;
-    if (/定档|发售日|跳票|开测|试玩|Demo|上架|更新/i.test(e.title)) return '新动向';
+    if (/定档|发售日|跳票|开测|试玩|Demo|上架|更新/i.test(e.title)) return attention(e) ? '新动向' : null;
     return null;
   };
   const withReason = [...fresh, ...recent]
