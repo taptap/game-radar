@@ -95,14 +95,15 @@ export function buildGameFocus(limit = 8) {
     const age = ageM ? Number(ageM[1]) : null;
     const storeOnly = e.source_name === 'Steam 商店' || e.source_name === 'B站 UP 主发现';
     const strong = s.sources >= 2 || s.reviews >= 20 || (s.plays >= 20 && s.reviews > 0);
-    // 策展名单是编辑/评审选出来的，本身就算背书；但只认一年内的作品。
+    // 策展名单是「质量背书」，不是「新鲜度」——IGF 入围名单里两年前的游戏一大把。
+    // 所以它只能给「刚发售不到 90 天」的作品当由头，老游戏请走下面的常规判据。
     const curated = /策展|IGF|Wholesome|入围|获奖/i.test(e.source_name || '')
-      && (age === null || age <= 365);
+      && age !== null && age <= 90;
 
     // Steam 每天新上架几百个没人知道的小透明。只有商店页、没人评、国内也没人看，
     // 就不该占焦点位——它留在下面的榜单里，想翻能翻到。
     if (storeOnly && !strong) return null;
-    if (curated && !strong) return '策展名单';
+    if (curated) return '策展名单';
 
     if (s.sources >= 2) {
       // 上线半年的老游戏今天被几篇文章提到，不叫「新发现」。
