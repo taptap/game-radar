@@ -282,3 +282,28 @@ td.num { font-family: var(--mono); font-size: 12px; color: var(--mute); }
 .ris-p { font: 13px/1 var(--mono); color: var(--accent); }
 .ris-n { font: 14px/1.4 var(--serif); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ris-m { font: 10px/1 var(--mono); color: var(--dim); white-space: nowrap; }
+
+/* 今日焦点之下的榜单标签：说明这一块是「一段时间内按分数排的」，不是今天的。 */
+.boardlabel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font: 600 10.5px/1 var(--mono, ui-monospace, monospace);
+  letter-spacing: .16em;
+  color: var(--dim);
+  padding: 20px 0 8px;
+  border-bottom: 1px solid var(--line-2);
+  margin-bottom: 2px;
+}
+.boardlabel .bl-t { color: var(--ink); }
+.boardlabel .bl-right { display: flex; align-items: center; }
+.boardlabel .bl-right select {
+  font: 500 11px/1 var(--mono, ui-monospace, monospace);
+  letter-spacing: .04em;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  padding: 4px 6px;
+}
+.boardlabel .bl-note { margin-left: auto; letter-spacing: .1em; }

@@ -119,7 +119,8 @@ async function loadStats() {
     const when = s.generated_at
       ? new Date(s.generated_at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '';
-    if (when) $('#statline').textContent = `更新 ${when}`;
+    // 让人一眼知道「这页什么时候会变」，而不是靠猜。
+    if (when) $('#statline').textContent = `每天 06:00 自动抓取与打分 · 本次数据 ${when}`;
   } catch {}
 }
 
@@ -329,7 +330,9 @@ async function renderBoard(radar) {
   const list = (state.all ? data.entries : data.entries.filter((e) => e.pass !== false))
     // 已经在「今日焦点」里露过面的，不在下面的清单里重复一遍
     .filter((e) => !focusIds.has(e.item_id));
-  const head = '';
+  // 上面的「今日焦点」是今天的事，下面是按天数筛的榜单——给它一个固定名字，
+  // 时间窗口的开关就放在它旁边，读者不用抬头去右上角找。
+  const head = `<div class="boardlabel"><span class="bl-t">近期焦点</span><span class="bl-right" id="bl-right"></span><span class="bl-note">按分数排序</span></div>`;
   const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : radar === 'game' ? gameFocusStrip(focusRows) : '';
   const ris = radar === 'game' ? risingStrip(await getRising()) : '';
   el.innerHTML =
@@ -339,6 +342,11 @@ async function renderBoard(radar) {
     list
       .map((e, i) => card(e, e.pass !== false, i === 0, i ? list[i - 1].source_name : null, radar))
       .join('');
+
+  // 时间窗口跟着「近期焦点」走：在榜单页放进标签行，切到存档/信源再挪回右上角。
+  const slot = document.getElementById('bl-right');
+  const sel = $('#days');
+  if (slot && sel) slot.appendChild(sel);
 }
 
 /** 极简 markdown：够渲染我们自己生成的日报就行。 */
@@ -484,6 +492,12 @@ const RENDER = { topic: () => renderBoard('topic'), game: () => renderBoard('gam
 function switchView(v) {
   if (!RENDER[v]) v = 'topic';
   state.view = v;
+  // 非榜单页把时间窗口挪回右上角（本该在 .controls 里）
+  if (v === 'archive' || v === 'sources') {
+    const box = document.querySelector('.controls');
+    const sel = document.getElementById('days');
+    if (box && sel && !box.contains(sel)) box.insertBefore(sel, box.firstChild);
+  }
   // 两个雷达的「新鲜」标准不一样：选题按天看，重点游戏按两周看
   // （游戏从被发现到下决定要不要谈，本来就不是一天的事）
   if (DEFAULT_DAYS[v]) {
