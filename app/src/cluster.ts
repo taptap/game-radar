@@ -44,8 +44,8 @@ export async function cluster(onProgress?: (msg: string) => void): Promise<{ mer
   // 事件标题只是「第一篇条目的标题」，同一件事换个说法就几乎不重合
   // （「原声专辑上线 收录34首」vs「创造历史！登顶Billboard榜」）。
   // 所以比的是「该事件里每一条的标题」，取最大相似度。
-  const titleRows = q<{ event_id: number; title: string }>(
-    `SELECT i.event_id AS event_id, i.title AS title
+  const titleRows = q<{ event_id: number; title: string; summary: string | null }>(
+    `SELECT i.event_id AS event_id, i.title AS title, substr(i.summary, 1, 300) AS summary
      FROM items i JOIN events e ON e.id = i.event_id
      WHERE e.last_at >= ? AND i.event_id IS NOT NULL
      ORDER BY e.last_at DESC LIMIT 20000`,
@@ -56,6 +56,35 @@ export async function cluster(onProgress?: (msg: string) => void): Promise<{ mer
     const arr = evSets.get(r.event_id) ?? [];
     if (arr.length < 6) arr.push(new Set(titleTokens(r.title)));
     evSets.set(r.event_id, arr);
+  }
+
+  // 跨语言重复（中文稿 vs 英文稿）永远算不出标题相似度：
+  // 「《GTA6》原声专辑登顶Billboard」和「Grand Theft Auto 6 soundtrack tops Billboard」
+  // 共享的只有 Billboard。所以额外建一份「稀有拉丁词」索引，用共同专有名词把两条拉到一起，
+  // 再由模型判断是不是同一件事。
+  const STOP = new Set([
+    'steam','game','games','gaming','review','reviews','update','updates','release','releases',
+    'trailer','trailers','news','launch','launches','patch','patches','season','seasonal',
+    'about','after','their','there','these','those','which','while','would','could','should',
+    'first','second','third','world','worlds','year','years','week','weeks','month','months',
+    'million','billion','players','player','studio','studios','company','companies',
+  ]);
+  const rareTokens = (title: string): Set<string> => {
+    const out = new Set<string>();
+    for (const t of titleTokens(title)) {
+      if (t.length >= 5 && /^[a-z]+$/.test(t) && !STOP.has(t)) out.add(t);
+    }
+    return out;
+  };
+  // 稀有词也从摘要里取：英文稿的标题常常只说「soundtrack becomes first」，
+  // 真正点出共同专有名词（Billboard）的反而是正文摘要。
+  const evRare = new Map<number, Set<string>>();
+  for (const r of titleRows) {
+    const acc = evRare.get(r.event_id) ?? new Set<string>();
+    for (const tok of titleTokens(`${r.title} ${r.summary ?? ''}`)) {
+      if (tok.length >= 5 && /^[a-z]+$/.test(tok) && !STOP.has(tok)) acc.add(tok);
+    }
+    evRare.set(r.event_id, acc);
   }
 
   const jac = (a: Set<string>, b: Set<string>): number => {
@@ -85,6 +114,27 @@ export async function cluster(onProgress?: (msg: string) => void): Promise<{ mer
       })
       .sort((a, b) => b.sim - a.sim)
       .slice(0, 3);
+    // 跨语言重复走另一条路：共同出现的专有名词（Billboard / Pokemon / Switch…）。
+    if (cands.every((c) => c.sim < GRAY_LOW)) {
+      const mine = rareTokens(it.title);
+      if (mine.size) {
+        const byToken: Array<{ ev: EventRow; sim: number; shared: string }> = [];
+        for (const ev of recent) {
+          const theirs = evRare.get(ev.id);
+          if (!theirs) continue;
+          for (const tok of mine) {
+            if (theirs.has(tok)) {
+              byToken.push({ ev, sim: GRAY_LOW, shared: tok });
+              break;
+            }
+          }
+        }
+        if (byToken.length) {
+          for (const c of byToken.slice(0, 3)) cands.push(c);
+          cands.sort((a, b) => b.sim - a.sim);
+        }
+      }
+    }
     const best = cands[0] ?? null;
 
     let targetId: number | null = null;
@@ -140,7 +190,12 @@ export async function cluster(onProgress?: (msg: string) => void): Promise<{ mer
   }
 
   log(`聚簇完成：新事件 ${created}，并入 ${merged}，模型判定 ${judged}`);
-  return { merged, created, judged };
+
+  // 跨语言重复收尾：中文稿和英文稿的标题永远算不出相似度，
+  // 只能靠共同的专有名词（Billboard / Pokemon / Switch）把它们拉到一起，再交给模型确认。
+  const extra = await mergeCrossLanguage(evRare, STOP);
+
+  return { merged: merged + extra, created, judged };
 }
 
 export interface HotEvent {
@@ -275,4 +330,79 @@ export function computeHeat(): HotEvent[] {
       return { ...rest, heat: Math.round(rest.heat * 100) / 100, heat_6h: Math.round(rest.heat_6h * 100) / 100, delta: Math.round((rest.heat - rest.heat_6h) * 100) / 100 };
     })
     .sort((a, b) => b.heat - a.heat);
+}
+
+/**
+ * 把「讲同一件事、但一条中文一条英文」的事件并起来。
+ *
+ * 触发条件是共享一个稀有拉丁词（≥5 字母、不在停用表里），配对范围限最近 7 天、
+ * 每个词最多问模型 3 次——否则一天几十对会把预算烧光。
+ */
+async function mergeCrossLanguage(
+  evRare: Map<number, Set<string>>,
+  STOP: Set<string>
+): Promise<number> {
+  if (!hasLlm()) return 0;
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const evs = q<{ id: number; title: string; last_at: string }>(
+    `SELECT id, title, last_at FROM events WHERE last_at >= ? ORDER BY last_at DESC LIMIT 4000`,
+    since
+  );
+  const byToken = new Map<string, Array<{ id: number; title: string; last_at: string }>>();
+  for (const e of evs) {
+    for (const t of evRare.get(e.id) ?? []) {
+      const arr = byToken.get(t) ?? [];
+      if (arr.length < 12) arr.push(e);
+      byToken.set(t, arr);
+    }
+  }
+
+  let merged = 0;
+  let asked = 0;
+  const seen = new Set<string>();
+  // 只被两个事件共享的稀有词，命中率最高（Billboard 这种事很少同时出现在无关的两条里）；
+  // 被一堆事件共享的词（gta、steam）反而没有区分度，先跳过。
+  const groups = [...byToken.entries()]
+    .filter(([, g]) => g.length >= 2 && g.length <= 6)
+    .sort((a, b) => a[1].length - b[1].length);
+  for (const [tok, group] of groups) {
+    if (group.length < 2 || asked >= 30) continue;
+    for (let i = 0; i < group.length && asked < 24; i++) {
+      for (let j = i + 1; j < group.length && asked < 30; j++) {
+        const a = group[i];
+        const b = group[j];
+        if (a.id === b.id) continue;
+        // 只合并「跨语言」的一对：中文稿 vs 英文稿。同语言的相似度本来就由主流程处理，
+        // 在这儿再判一次只会白烧预算。
+        const hasCJK = (t: string) => /[\u4e00-\u9fa5]/.test(t);
+        if (hasCJK(a.title) === hasCJK(b.title)) continue;
+        const key = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        asked++;
+        try {
+          const v = await chatJson<{ same: boolean; relation?: string }>(
+            `判断两条游戏资讯是不是同一个「事件」（可能一条中文一条英文）。\n\nA：${a.title}\nB：${b.title}\n共同出现的专有名词：${tok}\n\n判据：同一个主体、同一件发生的事，只是语言/写法不同 → 算同一件事。\n只是碰巧都提到这个词（比如都在说别的公司、别的产品）→ 不算。\n\n只输出 JSON：{"same": true/false}`,
+            { system: '你是新闻编辑，擅长判断两条资讯是否报道同一件事。只输出 JSON。', temperature: 0, model: llmConfig().reviewModel || undefined }
+          );
+          if (!v?.same) continue;
+          const keep = a.last_at >= b.last_at ? a : b;
+          const drop = keep.id === a.id ? b : a;
+          exec('UPDATE items SET event_id = ? WHERE event_id = ?', keep.id, drop.id);
+          exec(
+            `UPDATE events SET last_at = CASE WHEN last_at IS NULL OR ? > last_at THEN ? ELSE last_at END,
+             first_at = CASE WHEN first_at IS NULL OR ? < first_at THEN ? ELSE first_at END WHERE id = ?`,
+            a.last_at, a.last_at, b.last_at, b.last_at, keep.id
+          );
+          exec('DELETE FROM events WHERE id = ?', drop.id);
+          merged++;
+          log(`[跨语言] 并入：${drop.title.slice(0, 24)} → ${keep.title.slice(0, 24)}`);
+        } catch {
+          /* 单对标定失败就当不是同一件事 */
+        }
+      }
+    }
+  }
+  if (merged) log(`跨语言合并 ${merged} 组`);
+  return merged;
 }

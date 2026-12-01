@@ -21,12 +21,25 @@ const CACHE_HOURS = 24;
  */
 function relatedOnly(h: BiliHeat, name?: string): BiliHeat {
   if (!name) return h;
-  const tokens = (name.match(/[\u4e00-\u9fa5]{2,}|[a-z0-9]{3,}/gi) ?? []).map((t) => t.toLowerCase());
+  const tokens = (name.match(/[\u4e00-\u9fa5]{2,}|[a-z0-9]{2,}/gi) ?? [])
+    .map((t) => t.toLowerCase())
+    .filter((t) => !/^[0-9]+$/.test(t));
   if (!tokens.length) return h;
+
+  // 拉丁词必须整词命中：`Spirit Binder` 不能因为标题里有「Team Spirit」（CS 战队）
+  // 就被算成它自己的热度——那 187 万播放跟这游戏一点关系都没有。
+  const hit = (text: string, tok: string): boolean => {
+    if (/^[a-z0-9 ]+$/.test(tok)) return new RegExp(`\\b${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
+    return text.includes(tok);
+  };
+  const multi = tokens.length >= 2;
   const top = h.top.filter((v) => {
-    const t = `${v.title} ${v.author ?? ''}`.toLowerCase();
-    return tokens.some((tok) => t.includes(tok));
+    const t = `${v.title} ${v.author ?? ''}`;
+    // 多词名要求全部命中，单词名要求整词命中
+    return multi ? tokens.every((tok) => hit(t, tok)) : hit(t, tokens[0]);
   });
+  // 只有一条相关视频不足以说明「国内有人看」，宁可当没有
+  if (top.length < 2) return { ...h, top: [], totalPlays: 0, vids: 0 };
   if (top.length === h.top.length) return h;
   return { ...h, top, totalPlays: top.reduce((n, v) => n + (v.plays || 0), 0), vids: top.length };
 }
