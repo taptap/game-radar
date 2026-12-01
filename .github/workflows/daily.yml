@@ -4,8 +4,10 @@ name: daily-radar
 # 仓库里保存 radar.db 作为状态，这样每次只抓增量、日报能连着出。
 on:
   schedule:
-    # GitHub 的 cron 是 UTC，00:00 UTC = 08:00 北京时间
-    - cron: '0 0 * * *'
+    # GitHub 的 cron 是 UTC。实测 GitHub 的定时任务会延迟 4–7 小时
+    # （历史成功记录落在 04:27–07:16 UTC），所以写 22:00 UTC = 北京 06:00，
+    # 实际跑完大概在北京时间 08:00–12:00，正好在上班时间能看到。
+    - cron: '0 22 * * *'
   workflow_dispatch:
 
 permissions:
@@ -21,6 +23,17 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      # radar.db 是唯一会被每天改写的二进制状态（45MB 左右）。以前它跟着仓库提交，
+      # 每天给 .git 增加 15–20MB，一个月就 700MB。改成用 Actions 缓存传递：
+      # 缓存按前缀命中最近一次，7 天不访问才过期，而我们是每天跑一次。
+      - name: 取回上次的数据库
+        uses: actions/cache@v4
+        with:
+          path: app/data/radar.db
+          key: radar-db-${{ github.run_id }}
+          restore-keys: |
+            radar-db-
 
       - uses: actions/setup-node@v4
         with:
@@ -56,9 +69,14 @@ jobs:
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts export
 
-      - name: 清理过期条目（控制仓库体积）
+      - name: 清理过期条目（控制库体积）
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts prune --days=45
+
+      # 跑完把库压实，让缓存里那份尽量小
+      - name: 压实数据库
+        working-directory: app
+        run: node --disable-warning=ExperimentalWarning src/cli.ts vacuum
 
       - name: 同步静态站到 docs/
         run: |

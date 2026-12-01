@@ -5,6 +5,7 @@ import { APP_ROOT, PORT } from './config.ts';
 import { board, itemDetail } from './pipeline.ts';
 import { computeHeat } from './cluster.ts';
 import { buildGameFocus } from './export.ts';
+import { rising } from './snapshots.ts';
 import { getDigest, listDigests } from './digest.ts';
 import { allSources } from './sources.ts';
 import { q } from './db.ts';
@@ -78,6 +79,7 @@ export function serve(): void {
       }
 
       if (path === '/api/game-focus') return json(res, 200, buildGameFocus());
+      if (path === '/api/rising') return json(res, 200, rising({ days: 7, minReviews: 10, limit: 12 }));
 
       if (path === '/api/digests') return json(res, 200, listDigests());
 

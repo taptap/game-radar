@@ -5,9 +5,9 @@
 app/.env
 app/.env.*
 
-# 数据库：只把主库提交进仓库（给 Actions 续状态用），WAL 和锁文件不要
-app/data/*
-!app/data/radar.db
+# 数据库：不再入库（改用 Actions 缓存续状态）。
+# 原因：radar.db 每天被整份改写，跟着提交会让 .git 每天涨 15–20MB。
+app/data/
 
 node_modules/
 .DS_Store

@@ -303,3 +303,33 @@ rm -f app/data/radar.db-wal app/data/radar.db-shm
 ```
 
 然后正常 `git merge -X ours origin/main` / `git rebase`。两边都跑 `npm run run` 会撞车（SQLite 文件是二进制，冲突无法自动合并），这一点没有工程上的解法，只能靠约定。
+
+## 三条新通道（为什么需要，怎么调）
+
+媒体稿永远晚一步。真正值得抢的作品，最先出现在三个地方：**榜单之外的涨幅**、**策展名单**、**UP 主的试玩视频**。
+
+### 1. 涨幅榜（评价数曲线）
+
+Steam 的畅销榜/热销榜被 3A 长期占满（实测 `popularnew` 与 `topsellers` 抽样 12 个全是 Apex、2077、RDR2、CS2、影之刃零），对小体量发现没用。
+真正有用的是**同一款游戏的评价数变化**——今天 200 条、昨天 120 条，说明它正在被人发现。
+
+- 表：`snapshots(appid, day, name, reviews, ccu, plays)`，每天记录一次（来自 `games.meta_json` 缓存，不额外打接口）
+- 命令：`npm run snapshot`（记录当日）、`npm run rising`（算近 7 天涨幅）
+- 输出：`public/data/rising.json` → 看板「上升最快」块（无数据时整块隐藏）
+- 注意：**必须有历史快照才有值**，第一天跑出来是空的，属正常
+
+### 2. 策展名单（有背书 = 有人替你先筛过）
+
+- `igf_finalists`：IGF 当期入围+获奖名单（40 条，一年一更）
+- `wholesome_presents`：Wholesome Games 发行名单（8 条）
+- `dayofthedevs_games`：**默认停用**——官方 JSON 是 2013 年至今的历史累积（751 条）且没有发布时间，一旦入库会以抓取时间冒充新鲜资讯
+- 做不了：Steam 特卖页（Coming Soon 占位）、TGA/BAFTA（Cloudflare 403）
+
+### 3. B站发现（UP 主比媒体早）
+
+小体量作品的第一条视频经常比第一篇媒体稿早两周。
+
+- `npm run bili`：搜近 7 天「独立游戏/独立游戏推荐/小众游戏/冷门神作/新游推荐/steam新游」按播放排序
+- 名字只在**书名号里**才采信（`《X》`），否则交给便宜模型读标题+简介判断，模型给不出就丢弃——宁可漏，不塞垃圾
+- 命中名字后查 Steam 换 appid，档案 URL 指向商店页，摘要带 B站证据（几条视频、合计多少播放、最高那条）
+- 伪信源：`bili_discover`（代码写入，不在 `sources.json` 里，所以 `syncSources` 不能按「配置里没有」停用它）

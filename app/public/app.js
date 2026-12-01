@@ -274,6 +274,30 @@ function gameFocusStrip(rows) {
   </section>`;
 }
 
+/** 涨幅榜：绝对值榜被 3A 占满，评价数涨幅才是「刚起来」的信号。 */
+async function getRising() {
+  try {
+    if (state.static) return await api(DATA('rising'));
+    return await api('/api/rising');
+  } catch {
+    return [];
+  }
+}
+
+function risingStrip(rows) {
+  if (!rows || !rows.length) return '';
+  const rowOf = (r) => `<a class="ris-row" href="https://store.steampowered.com/app/${r.appid}/" target="_blank" rel="noopener">
+      <span class="ris-p">+${Math.round((r.ratio || 0) * 100)}%</span>
+      <span class="ris-n">${esc(r.name || '')}</span>
+      <span class="ris-m">评价 ${r.reviewsFrom} → ${r.reviewsTo}</span>
+    </a>`;
+  return `
+  <section class="ris">
+    <div class="ris-head"><span class="ris-title">上升最快</span><span class="ris-sub">近 7 天评价数涨幅</span></div>
+    ${rows.slice(0, 6).map(rowOf).join('')}
+  </section>`;
+}
+
 async function renderBoard(radar) {
   const el = $(`#view-${radar}`);
   el.innerHTML = '<div class="empty">载入中…</div>';
@@ -303,8 +327,10 @@ async function renderBoard(radar) {
   const list = state.all ? data.entries : data.entries.filter((e) => e.pass !== false);
   const head = '';
   const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : radar === 'game' ? gameFocusStrip(await getGameFocus()) : '';
+  const ris = radar === 'game' ? risingStrip(await getRising()) : '';
   el.innerHTML =
     mk +
+    ris +
     head +
     list
       .map((e, i) => card(e, e.pass !== false, i === 0, i ? list[i - 1].source_name : null, radar))

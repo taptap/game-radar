@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_ROOT } from './config.ts';
 import { board } from './pipeline.ts';
+import { rising } from './snapshots.ts';
 import { thresholdFor } from './score.ts';
 import { computeHeat } from './cluster.ts';
 import { getDigest, listDigests } from './digest.ts';
@@ -72,6 +73,7 @@ export function buildGameFocus(limit = 8) {
     if ((e.event_sources ?? 0) >= 2) return true;
     const rv = /累计评价数[：:]\s*(\d+)/.exec(e.facts || '');
     if (rv && Number(rv[1]) >= 20) return true;
+    if (/无关|不相关/.test(e.facts || '')) return false;
     const b = /合计\s*([\d.]+)\s*万播放/.exec(e.facts || '');
     return Boolean(b && Number(b[1]) >= 5);
   };
@@ -88,7 +90,9 @@ export function buildGameFocus(limit = 8) {
     const rv = /累计评价数[：:]\s*(\d+)/.exec(e.facts || '');
     const reviews = rv ? Number(rv[1]) : NaN;
     const small = e.appid && Number.isFinite(reviews) && reviews > 0 && reviews < 5000;
-    if (b && Number(b[1]) >= 10 && small) return `B站 ${b[1]} 万播放`;
+    // 模型有时会老实写「最高一条为无关视频」——这种播放量不能当热度
+    const junk = /无关|不相关/.test(e.facts || '');
+    if (b && !junk && Number(b[1]) >= 10 && small) return `B站 ${b[1]} 万播放`;
     if (/定档|发售日|跳票|开测|试玩|Demo|上架|更新/i.test(e.title)) return attention(e) ? '新动向' : null;
     return null;
   };
@@ -153,6 +157,12 @@ export function exportStatic(): Record<string, number> {
     .slice(0, 8);
   write('mustknow.json', mustKnow);
   counts.mustknow = mustKnow.length;
+
+  // 涨幅榜：绝对值榜被 3A 占满，涨幅才是「刚起来」的信号。
+  // 需要几天快照才有数据，所以空数组是正常状态，前端据此隐藏整块。
+  const risingRows = rising({ days: 7, minReviews: 10, limit: 12 });
+  write('rising.json', risingRows);
+  counts.rising = risingRows.length;
 
   // 重点游戏的「今日焦点」：不看分数，按「今天新抓到」排。
   // 编辑部要的是「今天冒出来什么新标的」，而不是「历史上分最高的是谁」——

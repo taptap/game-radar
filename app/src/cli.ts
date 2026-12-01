@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { collect, saveItems } from './collector.ts';
 import { backfillAppids, discoverSteam } from './discover.ts';
+import { importBiliDiscover } from './bili-import.ts';
 import { lookupGame } from './steam.ts';
 import { syncSources, toSourceRow } from './sources.ts';
 import { readFileSync } from 'node:fs';
@@ -9,11 +10,12 @@ import { cluster, computeHeat } from './cluster.ts';
 import { scorePending, board, recordRun } from './pipeline.ts';
 import { resolveForPending, watchGames } from './steam.ts';
 import { translatePending } from './translate.ts';
+import { recordTodayFromCache, rising } from './snapshots.ts';
 import { prescreenQueue } from './prescreen.ts';
 import { buildDigest } from './digest.ts';
 import { exportStatic, prune } from './export.ts';
 import { serve } from './server.ts';
-import { closeDb, log, nowIso, q } from './db.ts';
+import { closeDb, exec, log, nowIso, q } from './db.ts';
 import { hasLlm } from './config.ts';
 import { stats } from './llm.ts';
 import type { Radar, RawItem } from './types.ts';
@@ -112,6 +114,17 @@ async function main(): Promise<void> {
       return;
     }
 
+    case 'bili': {
+      // B站发现：UP 主比媒体更早拍到小体量作品，播放量是最早的热度证据
+      const r = await importBiliDiscover({
+        days: Number(flag('days') ?? 7),
+        minPlays: Number(flag('minplays') ?? 30000),
+        maxItems: Number(flag('limit') ?? 40),
+      });
+      log(`B站发现完成：视频 ${r.videos} 条，识别游戏名 ${r.named} 个，命中 ${r.resolved} 个，入库 ${r.inserted} 条`);
+      return;
+    }
+
     case 'resolve': {
       // 把预筛抽出来的作品名拿去 Steam 查一遍，结果缓存在 games 表里。
       // 打分时会自动读缓存，所以这一步只是预热 + 让「首发多少天」可查。
@@ -187,26 +200,31 @@ async function main(): Promise<void> {
       // 共用一个 limit 会让一边吃光另一边（之前重点游戏 0 条就有这个原因）。
       const limitFlag = flag('limit') ? Number(flag('limit')) : null;
       const limitOf = (r: Radar) => limitFlag ?? (r === 'topic' ? 240 : 280);
-      log('1/8 同步信源');
+      log('1/9 同步信源');
       syncSources();
-      log('2/8 抓取媒体与热榜');
+      log('2/9 抓取媒体与热榜');
       const c = await collect(has('force'));
-      log('3/8 Steam 发现（媒体不会写的小体量作品）');
+      log('3/10 Steam 发现（媒体不会写的小体量作品）');
       const dc = await discoverSteam({ newCount: 60, comingCount: 40, demoCount: 40 });
-      log('4/8 聚簇');
+      log('4/10 B站发现（UP 主先拍、媒体后写的作品）');
+      const bc = await importBiliDiscover({ days: 7, minPlays: 30000, maxItems: 40 });
+      log('5/10 聚簇');
       const cl = await cluster();
-      log('5/8 预筛（标题粗排，便宜）');
+      log('6/10 预筛（标题粗排，便宜）');
       const pt = await prescreenQueue('topic', { days: 2 });
       // 重点游戏的预筛窗口要和打分窗口对得上（7 天），否则 4 天前那篇稿子永远进不了细评
       const pg = await prescreenQueue('game', { days: 7 });
-      log('6/8 翻译英文标题');
+      log('7/10 翻译英文标题');
       const tr = await translatePending({ limit: 300 });
-      log('7/8 细评（五轴打分，只打过线的）');
+      log('8/10 细评（五轴打分，只打过线的）');
       const t = await scorePending({ radar: 'topic', limit: limitOf('topic') });
       const g = await scorePending({ radar: 'game', limit: limitOf('game') });
-      log('8/8 日报');
+      // 每天记一份评价数/在线/播放的快照，攒够几天才能算「谁在涨」
+      log('9/10 记录当日快照（曲线监测用）');
+      const snap = recordTodayFromCache();
+      log('10/10 日报');
       const d = await buildDigest();
-      recordRun('run', started, { collect: c, discover: dc, cluster: cl, translate: tr, prescreen: { topic: pt, game: pg }, topic: t, game: g, digest: { topicCount: d.topicCount, gameCount: d.gameCount }, llm: stats });
+      recordRun('run', started, { collect: c, discover: dc, bili: bc, cluster: cl, translate: tr, prescreen: { topic: pt, game: pg }, topic: t, game: g, snapshot: { rows: snap }, digest: { topicCount: d.topicCount, gameCount: d.gameCount }, llm: stats });
       log(`完成。选题 ${d.topicCount} 条，重点游戏 ${d.gameCount} 条。`);
       return;
     }
@@ -220,6 +238,33 @@ async function main(): Promise<void> {
     case 'prune': {
       const r = prune(Number(flag('days') ?? 45));
       log(`清理完成：删除 ${r.items} 条过期条目，剩余事件 ${r.events} 个`);
+      return;
+    }
+
+    case 'vacuum': {
+      // 压实数据库：跑完清理后回收空页，缓存里那份能小几 MB
+      exec('VACUUM');
+      const free = q<{ n: number }>('PRAGMA freelist_count')[0]?.n ?? 0;
+      log(`数据库已压实（freelist ${free} 页）`);
+      return;
+    }
+
+    case 'snapshot': {
+      // 单独跑一次当日快照（正常由 run 触发，这里是补跑用）
+      const n = recordTodayFromCache();
+      log(`快照写入 ${n} 条`);
+      return;
+    }
+
+    case 'rising': {
+      const rows = rising({ days: Number(flag('days') ?? 7), limit: Number(flag('limit') ?? 10) });
+      if (!rows.length) {
+        log('涨幅榜为空：要么还没有历史快照，要么窗口内没有可比的数据');
+        return;
+      }
+      for (const r of rows) {
+        log(`${(r.ratio * 100).toFixed(0).padStart(5)}%  ${r.name.slice(0, 24)}  评价 ${r.reviewsFrom} → ${r.reviewsTo}`);
+      }
       return;
     }
 
