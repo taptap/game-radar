@@ -68,7 +68,7 @@ a { color: inherit; text-decoration: none; }
 }
 .mk-grid {
   /* 这是块卡片：内边距四边对称，所有内容相对色块对齐，不再去迁就正文的列 */
-  display: grid; grid-template-columns: 78px 1fr; gap: 0 20px;
+  display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 0 20px;
   padding: 16px 20px 15px; align-items: stretch;
 }
 .mk-left { border-right: 1px solid #e8d9c0; padding-right: 20px; }
@@ -79,7 +79,7 @@ a { color: inherit; text-decoration: none; }
 .mk-meta { display: block; margin-top: 3px; font-family: var(--mono); font-size: 9px; color: var(--mute); white-space: nowrap; }
 .mk-toggle { display: block; margin-top: 12px; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
 .mk-chev { font-family: var(--mono); font-size: 9px; color: var(--accent); white-space: nowrap; }
-.mk-body { padding-right: 2px; }
+.mk-body { padding-right: 2px; min-width: 0; }
 .mk-row { display: block; text-decoration: none; padding: 6px 0; }
 .mk-row:first-child { padding-top: 0; }
 .mk-row:last-child { padding-bottom: 0; }
@@ -127,7 +127,7 @@ a { color: inherit; text-decoration: none; }
 .row h3 a:hover { color: var(--accent); }
 .row .v {
   margin: 4px 0 0; font-size: 13px; line-height: 1.7; color: var(--mute);
-  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical;
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
 .row .m {
   display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px;

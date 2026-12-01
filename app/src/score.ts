@@ -154,7 +154,10 @@ export async function scoreItem(input: ScoreInput, radar: Radar): Promise<ItemSc
 
   // 结论是这张卡的主体：没有结论，卡片就只剩一个孤零零的分数，读的人不知道凭什么。
   // 这种情况按失败处理，下一轮重评，而不是把空结论写进库。
-  const verdictText = String(first.verdict ?? '').trim();
+  // 模型爱把提示词的用词当开头抄一遍（「为什么值得看一眼：…」），卡片上不需要这层壳。
+  const verdictText = String(first.verdict ?? '')
+    .trim()
+    .replace(/^(为什么值得看一眼|值得看一眼的事实|值得看一眼|结论|一句话结论)\s*[：:]\s*/, '');
   if (!verdictText) throw new Error('模型没给结论（verdict 为空），按失败重评');
 
   return {

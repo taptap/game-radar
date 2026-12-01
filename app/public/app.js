@@ -152,11 +152,9 @@ function card(e, passing, lead, prevSrc, radar) {
 
   const headline = isGame ? (e.games && e.games[0]) || e.title : e.title;
   // 重点游戏把游戏名当标题、原文章标题退成一行出处；选题则相反。
-  // 出处行只在「文章标题 ≠ 游戏名」时才有信息量，否则同一个名字印两遍。
-  const norm = (t) => String(t || '').replace(/[。．.！!？?、,，；;：:\s]/g, '').toLowerCase();
-  const sub = isGame && (e.games || []).length && norm(e.title) !== norm(headline)
-    ? `<p class="art">${esc(e.title)}</p>`
-    : '';
+  // 「出处文章标题」这一行不再显示：结论已经把它的事实讲完了，source_name 也在 meta 行里，
+  // 再印一遍只是噪音。选题本来就把文章标题当标题，所以这里只对重点游戏生效。
+  const sub = '';
 
   // 封面列永远占位，保证所有行的正文宽度一致；图挂了就把这一格留空。
   const img = isGame ? cardImage(e) : null;
@@ -179,7 +177,7 @@ function card(e, passing, lead, prevSrc, radar) {
         ${heat}${also}
       </div>
       ${sub}
-      ${lead && e.angle ? `<p class="a">${esc(e.angle)}</p>` : ''}
+      ${lead && e.angle && radar === 'topic' ? `<p class="a">${esc(e.angle)}</p>` : ''}
     </div>
     ${cover}
   </article>`;
