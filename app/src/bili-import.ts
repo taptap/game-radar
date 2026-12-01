@@ -132,6 +132,7 @@ export async function importBiliDiscover(opts: { days?: number; minPlays?: numbe
   }
 
   const items: RawItem[] = [];
+  const seenAppid = new Set<string>();
   let resolved = 0;
 
   for (let i = 0; i < videos.length; i++) {
@@ -147,7 +148,9 @@ export async function importBiliDiscover(opts: { days?: number; minPlays?: numbe
     resolved++;
 
     const url = `https://store.steampowered.com/app/${facts.appid}/`;
+    if (seenAppid.has(facts.appid)) continue;
     if (one(SEEN, urlKey(url))) continue;
+    seenAppid.add(facts.appid);
 
     // 同一款游戏的多条视频合成一条证据：合计播放 + 最高那条
     const sameName = videos.filter((x) => (names[videos.indexOf(x)] || '').includes(name.slice(0, 6)));

@@ -77,7 +77,7 @@ export function syncSources(): number {
     const placeholders = ids.map(() => '?').join(',');
     const stale = q<{ id: string; name: string }>(
       // steam_discover / bili_discover 是代码里写入的伪信源（不在配置文件里），不能按「配置里没有」停用
-      `SELECT id, name FROM sources WHERE enabled = 1 AND id NOT IN ('steam_discover','bili_discover') AND id NOT IN (${placeholders})`,
+      `SELECT id, name FROM sources WHERE enabled = 1 AND id NOT IN ('steam_discover','bili_discover','steam_watch') AND id NOT IN (${placeholders})`,
       ...ids
     );
     for (const s of stale) {
@@ -116,10 +116,13 @@ export function allSources(): SourceRow[] {
 }
 
 /** 到点该抓的源。fail_streak 越高退避越久，最多退到 8 倍间隔。 */
+/** 代码写入的伪信源：数据由 discover.ts / bili-import.ts 直接写库，不走 HTTP 抓取。 */
+const PSEUDO_SOURCES = new Set(['steam_discover', 'bili_discover', 'steam_watch']);
+
 export function dueSources(force = false): SourceRow[] {
-  if (force) return allSources().filter((s) => s.enabled);
+  if (force) return allSources().filter((s) => s.enabled && !PSEUDO_SOURCES.has(s.id));
   return allSources().filter((s) => {
-    if (!s.enabled) return false;
+    if (!s.enabled || PSEUDO_SOURCES.has(s.id)) return false;
     if (!s.last_fetch_at) return true;
     const backoff = Math.min(8, 1 + s.fail_streak);
     const due = new Date(s.last_fetch_at).getTime() + s.interval_min * 60_000 * backoff;

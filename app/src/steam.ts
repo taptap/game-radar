@@ -451,7 +451,16 @@ export async function watchGames(opts: { days?: number; limit?: number } = {}): 
       else if (wasComing && after.comingSoon && !wasDate && nowDate) kind = '定档';
       else if (wasComing && after.comingSoon && wasDate && !nowDate) kind = '跳票';
       else if (wasComing && after.comingSoon && wasDate && nowDate && wasDate !== nowDate) kind = '定档';
-      else if (!wasComing && wasDate && nowDate && wasDate !== nowDate) kind = '改期';
+      else if (
+        !wasComing &&
+        wasDate &&
+        nowDate &&
+        wasDate !== nowDate &&
+        // 日期差 ≤1 天不算改期：这是「日历日期按本地零点 vs UTC 零点」的历史差异，
+        // 修时区那次一次性刷出过 85 条假的改期。
+        Math.abs(new Date(nowDate).getTime() - new Date(wasDate).getTime()) > 36 * 3_600_000
+      )
+        kind = '改期';
     }
 
     if (kind) {

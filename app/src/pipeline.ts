@@ -67,8 +67,8 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
     `SELECT i.id AS sid, i.title, i.summary, i.url, i.published_at, i.fetched_at, i.heat_json,
             s.id AS src_id, s.name AS source_name, s.tier, s.role,
             -- 发现层的条目没有预筛记录，标题本身就是作品名，直接拿来当 game_name
-            COALESCE(p.game_name, CASE WHEN s.id = 'steam_discover' THEN i.title END) AS game_key,
-            COALESCE(p.game_name, CASE WHEN s.id = 'steam_discover' THEN i.title END) AS game_name,
+            COALESCE(p.game_name, CASE WHEN s.id IN ('steam_discover','bili_discover') THEN i.title END) AS game_key,
+            COALESCE(p.game_name, CASE WHEN s.id IN ('steam_discover','bili_discover') THEN i.title END) AS game_name,
             p.game_name_alt AS game_alt
      FROM items i
      JOIN sources s ON s.id = i.source_id
@@ -81,10 +81,9 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
          COALESCE(i.published_at, i.fetched_at) >= ?
          OR (? = 'game' AND s.id = 'steam_discover' AND COALESCE(i.published_at, i.fetched_at) >= ?)
        )
-       AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.id = 'steam_discover'))
-       -- Steam 商店页只对「重点游戏」有意义：选题雷达要的是能写成稿的事件，
-       -- 一条商店页没有正文，模型只能复述简介，评出来的分没有依据。
-       AND (? = 'game' OR s.id <> 'steam_discover')
+       AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.id IN (${CLUE_ONLY_SOURCES})))
+       -- 作品线索只对「重点游戏」有意义：选题雷达要的是能写成稿的事件。
+       AND (? = 'game' OR s.id NOT IN (${CLUE_ONLY_SOURCES}))
      -- 发现层的条目（Steam 榜单扫到的作品）优先评：它们本来就是「值得谈的标的」的候选，
      -- 分数低只是因为没有文章正文，不该因此排在几百条媒体稿后面。
      ORDER BY CASE WHEN s.id = 'steam_discover' THEN 0 ELSE 1 END,
@@ -283,8 +282,8 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
      JOIN sources s ON s.id = i.source_id
      LEFT JOIN prescreen ps ON ps.item_id = i.id AND ps.radar = sc.radar
      WHERE sc.radar = ?
-       -- 选题雷达不收 Steam 商店页：没有正文，只能复述简介，评出来的分没有依据。
-       AND (? = 'game' OR s.id <> 'steam_discover')
+       -- 选题雷达不收「作品线索」（商店页 / B站发现 / 策展名单）：没有正文可写。
+       AND (? = 'game' OR s.id NOT IN (${CLUE_ONLY_SOURCES}))
        -- 窗口：题目类按发布时间；重点游戏除了发布时间，还认「作品本身还新鲜」——
        -- 发售日在未来、或刚发售 45 天内的作品，就算稿子是一个月前的也仍然值得谈。
        AND (
@@ -459,3 +458,13 @@ function stageLabelOf(g?: { steam_appid: string | null; meta_json: string | null
   if (days <= 14) return `首发 ${days} 天`;
   return `上线 ${days} 天`;
 }
+
+/**
+ * 这些来源的条目是「作品线索」而不是「新闻事件」：
+ * - steam_discover：Steam 商店页（标题＝作品名，无正文）
+ * - bili_discover：B站发现（标题＝UP 主视频标题，指向的是作品）
+ * - igf_finalists / wholesome_presents / dayofthedevs_games：策展名单（一串作品名）
+ * 它们只对「重点游戏」有意义；进选题雷达的话模型只能复述简介，评出来的分没有依据。
+ */
+const CLUE_ONLY_SOURCES = "'steam_discover','bili_discover','igf_finalists','wholesome_presents','dayofthedevs_games'";
+

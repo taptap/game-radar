@@ -140,10 +140,19 @@ async function main(): Promise<void> {
         limit: Number(flag('limit') ?? 80),
       });
       log(`[watch] 检查 ${checked} 个作品，状态变化 ${changed.length} 个`);
+      // 独立信源：盯盘产出的是「事件」，和商店页（作品线索）不是一类东西。
+      exec(
+        `INSERT INTO sources (id, name, role, region, type, url, tier, enabled, interval_min)
+         VALUES ('steam_watch', 'Steam 盯盘', 'platform', 'cn', 'json', '', 2, 1, 720)
+         ON CONFLICT(id) DO UPDATE SET enabled = 1, name = excluded.name`
+      );
+      const day = new Date().toISOString().slice(0, 10);
       const items: RawItem[] = changed.map((c) => ({
-        sourceId: 'steam_discover',
-        url: `https://store.steampowered.com/app/${c.appid}/`,
-        title: `《${c.name}》${c.kind}：${c.after ?? ''}`,
+        sourceId: 'steam_watch',
+        // 带查询串，否则会和同 appid 的商店页撞 url_key 被当成重复丢掉
+        url: `https://store.steampowered.com/app/${c.appid}/?w=${day}-${encodeURIComponent(c.kind)}`,
+        // 别写成「《X》发售：已发售 2026-03-04」，日期本身已经说明状态
+        title: `《${c.name}》${c.kind}${c.after ? `：${c.after.replace(/^(已发售|预计)\s*/, '')}` : ''}`,
         summary: `Steam 状态变化：${c.before ?? '—'} → ${c.after ?? '—'}`,
         publishedAt: nowIso(),
         lang: 'zh',
@@ -207,7 +216,13 @@ async function main(): Promise<void> {
       log('3/10 Steam 发现（媒体不会写的小体量作品）');
       const dc = await discoverSteam({ newCount: 60, comingCount: 40, demoCount: 40 });
       log('4/10 B站发现（UP 主先拍、媒体后写的作品）');
-      const bc = await importBiliDiscover({ days: 7, minPlays: 30000, maxItems: 40 });
+      // 这一步会打十几个 B站/Steam 接口，失败不该拖垮整轮
+      let bc = { videos: 0, named: 0, resolved: 0, inserted: 0 };
+      try {
+        bc = await importBiliDiscover({ days: 7, minPlays: 30000, maxItems: 40 });
+      } catch (e) {
+        log(`B站发现失败，跳过：${(e as Error).message}`);
+      }
       log('5/10 聚簇');
       const cl = await cluster();
       log('6/10 预筛（标题粗排，便宜）');
