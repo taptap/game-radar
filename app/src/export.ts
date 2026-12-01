@@ -167,7 +167,10 @@ export function exportStatic(): Record<string, number> {
       const isWatch = (e: { appid?: number | null }) => !!e.appid && watch.has(String(e.appid));
       // 编辑部圈过的标的一律保留（哪怕分数不够），其余按分数取前 150。
       const picked = all.filter(isWatch);
-      const rest = all.filter((e) => !isWatch(e)).filter((e) => e.total >= 55).slice(0, Math.max(0, 150 - picked.length));
+      // 作品雷达用「证据分」（见 src/evidence.ts），量纲和选题不一样：
+      // 分数普遍低、分布窄，所以保留线放到 25；选题仍是五轴分，保留线 55。
+      const floor = radar === 'game' ? 25 : 55;
+      const rest = all.filter((e) => !isWatch(e)).filter((e) => e.total >= floor).slice(0, Math.max(0, 150 - picked.length));
       const entries = [...picked, ...rest]
         .sort((a, b) => b.total - a.total)
         .map((e) => ({

@@ -55,6 +55,14 @@ jobs:
         with:
           node-version: '24'
 
+      # 小黑盒没有可用的公开接口（要 _rnd 反爬 token），只能渲染页面再读 DOM。
+      # 装一个 Chrome for Testing，路径通过 CHROME_BIN 传给抓取代码。
+      - name: 安装 Chrome（小黑盒页面渲染用）
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+
       # 下面两步都在「跑流程」之前：它们产出的条目要能被同一轮的预筛和打分吃到，
       # 否则当天的定档消息要等到第二天才会上榜。
 
@@ -79,6 +87,7 @@ jobs:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           FETCH_DELAY_MS: '1200'
           LLM_MAX_CALLS_PER_RUN: '950'
+          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
         run: node --disable-warning=ExperimentalWarning src/cli.ts run
 
       - name: 导出静态数据

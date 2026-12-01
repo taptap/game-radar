@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-01T07:23:45.852Z",
+  "updatedAt": "2026-12-01T13:27:53.158Z",
   "note": "信源配置。改这里不用改代码。tier 3=一手官方，2=准一手，1=二手聚合。格式说明见 docs/sources.md",
   "sources": [
     {
@@ -469,6 +469,22 @@
       },
       "adapter": {},
       "note": "已停用（2026-11-26）：Reddit 对无登录访问全面关闭——.rss 返回 404、hot.json 403、old.reddit 302 跳登录。换 UA 无效，公共 redlib 镜像全部不可达。恢复方式：等 Reddit 放开或申请 OAuth（需注册 app + 走授权码流程）。"
+    },
+    {
+      "id": "xiaoheihe_home",
+      "name": "小黑盒社区",
+      "role": "community",
+      "region": "cn",
+      "type": "xiaoheihe",
+      "url": "https://www.xiaoheihe.cn/app/bbs/home",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 240,
+      "headers": {},
+      "adapter": {
+        "maxItems": 20
+      },
+      "note": "小黑盒的 web 接口要 _rnd 反爬 token（瑞数式，随前端发版失效），所以改走无头 Chrome 渲染 /app/bbs/home。需要本机或 CI 里有 Chrome（云端用 browser-actions/setup-chrome 装）。单次约 10 条。"
     },
     {
       "id": "baidu-hot",

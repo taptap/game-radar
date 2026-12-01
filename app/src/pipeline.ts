@@ -1,5 +1,6 @@
 import { exec, log, nowIso, q } from './db.ts';
 import { prefilter, scoreItem, thresholdFor } from './score.ts';
+import { evidenceScore, parseEvidence } from './evidence.ts';
 import { BudgetExceeded, stats } from './llm.ts';
 import { hasLlm, llmConfig } from './config.ts';
 import { PRESCREEN_CUTOFF } from './prescreen.ts';
@@ -175,6 +176,20 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
       if (!s) {
         failed++;
         return;
+      }
+      // 重点游戏的分数不用模型的加权总分，改成「证据分」：
+      // 体量/口碑/国内热度/媒体在说/涨速，都是能数出来的东西（见 src/evidence.ts）。
+      if (opts.radar === 'game') {
+        const ev = parseEvidence(s.facts ?? facts ?? null);
+        if (!ev.reviews) ev.reviews = 0;
+        const srcN = q<{ n: number }>(
+          `SELECT COUNT(DISTINCT i2.source_id) AS n FROM items i2
+            WHERE i2.event_id = (SELECT event_id FROM items WHERE id = ?)`,
+          row.sid
+        )[0]?.n;
+        ev.sources = srcN ?? 0;
+        (ev as unknown as { facts?: string }).facts = s.facts ?? facts ?? '';
+        s.total = evidenceScore(ev);
       }
       exec(
         `INSERT INTO scores (item_id, radar, total, axes_json, verdict, angle, games_json, against, model, scored_at, facts)

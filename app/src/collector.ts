@@ -4,6 +4,7 @@ import { digPath, extractRows, type JsonSourceAdapter, type RowsAdapter } from '
 import { exec, log, nowIso, one, titleKey, urlKey } from './db.ts';
 import { dueSources, type SourceRow } from './sources.ts';
 import { searchHot } from './bili.ts';
+import { fetchHomePosts } from './xiaoheihe.ts';
 import type { RawItem } from './types.ts';
 
 /** "7903979" / "3.1万" / 12.5 → 数字；拿不到就 null */
@@ -70,6 +71,29 @@ export async function fetchSource(
   if (adapter.referer) headers.Referer = String(adapter.referer);
 
   // B 站热门视频源：没有固定 URL，按关键词现搜，所以不走下面的 politeFetch。
+  // 小黑盒：接口有反爬 token，改走无头 Chrome 渲染 DOM（见 src/xiaoheihe.ts）
+  if (src.type === 'xiaoheihe') {
+    const limit = Number(adapter.maxItems ?? 20);
+    const url = typeof adapter.url === 'string' ? adapter.url : src.url;
+    const posts = await fetchHomePosts({ limit, url });
+    if (!posts.length) {
+      return { items: [], error: '小黑盒没有渲染出帖子（本机/CI 缺 Chrome，或被拦）' };
+    }
+    const items: RawItem[] = posts.map((p) => ({
+      sourceId: src.id,
+      url: p.url,
+      title: p.title,
+      summary: [p.author ? `作者：${p.author}` : '', p.game ? `社区：${p.game}` : '', p.summary]
+        .filter(Boolean)
+        .join('｜')
+        .slice(0, 600),
+      author: p.author,
+      lang: 'zh',
+      heat: { views: p.views, likes: p.likes },
+    }));
+    return { items };
+  }
+
   if (src.type === 'bili') {
     const keywords = Array.isArray(adapter.keywords) ? adapter.keywords.map(String).filter(Boolean) : [];
     if (!keywords.length) return { items: [], error: 'bili 源缺少 keywords' };
