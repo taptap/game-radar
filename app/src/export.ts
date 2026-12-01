@@ -64,7 +64,30 @@ export function buildGameFocus(limit = 8) {
     .filter((e) => !freshIds.has(e.item_id))
     .filter((e) => e.fetched_at && new Date(e.fetched_at).getTime() >= Date.now() - 3 * 86_400_000)
     .sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at)) || b.total - a.total);
-  return [...fresh, ...recent].slice(0, limit).map((e) => ({
+  // 「今天抓到」本身不是理由。它得有个由头：还没发售（接触窗口）、刚首发、
+  // 今天不止一家在说、或者国内刚起量（B站播放）。说不上由头的，留在下面的榜单里，不占焦点位。
+  const reasonOf = (e: (typeof gameAll)[number]): string | null => {
+    const label = e.stage_label || '';
+    if (/尚未发售/.test(label)) return '未发售';
+    const m = /首发\s*(\d+)\s*天/.exec(label);
+    if (m && Number(m[1]) <= 14) return `首发 ${m[1]} 天`;
+    if ((e.event_sources ?? 0) >= 2) return `${e.event_sources} 家在说`;
+    const b = /B站站内搜索：头部 5 条视频合计\s*([\d.]+)\s*万播放/.exec(e.facts || '');
+    if (b && Number(b[1]) >= 10) return `B站 ${b[1]} 万播放`;
+    if (/定档|发售日|跳票|开测|试玩|Demo|上架|更新/i.test(e.title)) return '新动向';
+    return null;
+  };
+  const withReason = [...fresh, ...recent]
+    .map((e) => ({ ...e, why: reasonOf(e) }))
+    .filter((e) => e.why);
+  // 由头不够三条时，允许补「今天首次进库」，但要明说，而不是假装它很新鲜。
+  const picked = [...withReason];
+  for (const e of [...fresh, ...recent]) {
+    if (picked.length >= Math.min(limit, 3)) break;
+    if (picked.some((p) => p.item_id === e.item_id)) continue;
+    picked.push({ ...e, why: '今天首次进库' });
+  }
+  return picked.slice(0, limit).map((e) => ({
     ...e,
     fresh: isToday(e) || undefined,
     pass: e.total >= thresholdFor('game', e.tier),

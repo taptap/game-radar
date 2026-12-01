@@ -241,11 +241,14 @@ function gameFocusStrip(rows) {
   const rowOf = (e) => {
     const name = (e.games && e.games[0]) || e.title;
     const stage = e.stage_label || '';
-    const meta = [e.total + ' 分', stage, e.source_name].filter(Boolean).join(' · ');
+    // 由头里已经说了「未发售／首发 N 天」时，别再重复一遍阶段标签。
+    const stageOrNull = /未发售|首发/.test(e.why || '') ? null : stage;
+    const meta = [e.total + ' 分', stageOrNull, e.source_name].filter(Boolean).join(' · ');
+    const why = e.why ? `<span class="mk-why">${esc(e.why)}</span>` : '';
     return `<a class="mk-row"${e.url ? ` href="${esc(e.url)}" target="_blank" rel="noopener"` : ''}>
         <span class="mk-t">${esc(name)}${e.fresh ? '<span class="mk-new">新</span>' : ''}</span>
         <span class="mk-v">${esc(e.verdict || '')}</span>
-        <span class="mk-m">${esc(meta)}</span>
+        <span class="mk-m">${why}${esc(meta)}</span>
       </a>`;
   };
   return `
@@ -253,7 +256,7 @@ function gameFocusStrip(rows) {
     <div class="mk-grid">
       <div class="mk-left">
         <span class="mk-title">今日焦点</span>
-        <span class="mk-meta">${rows.length} 款新发现</span>
+        <span class="mk-meta">${rows.length} 条新动向</span>
         <button class="mk-toggle" type="button" id="mk-toggle" aria-expanded="${open}">
           <span class="mk-chev">${open ? '收起 ▴' : '展开 ▾'}</span>
         </button>
