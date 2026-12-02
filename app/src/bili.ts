@@ -250,8 +250,21 @@ function cleanText(s: string): string {
  * 那一段（最长的字母/数字/汉字串），要求它出现在标题、作者或标签里；对不上的一律不算（和 steam.ts 的
  * looksSame 是同一个思路，只不过那边核 app 名，这边核视频标题）。
  */
+/**
+ * 把带音标的拉丁字母折成 ASCII：`Prší` → `prsi`、`Pokémon` → `pokemon`。
+ * 不折的话 `Prší` 只能切出 `pr` 两个字母当锚点，而 `pr` 几乎出现在任何标题里，
+ * 等于这道相关性检查形同虚设——一条《[小游戏]抓内鬼-2》就这样被算成了它的播放量。
+ */
+function foldLatin(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
 function keywordAnchor(keyword: string): string {
-  const tokens = (keyword.toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fa5]+/g) ?? []).filter((t) => t.length >= 2);
+  const tokens = (foldLatin(keyword).toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fa5]+/g) ?? []).filter((t) =>
+    // 拉丁词至少 3 个字母才有区分度（`pr`/`od`/`ae` 这种当锚点只会误伤）；
+    // 中文两个字就是完整词（《蛋仔》《原神》），门槛保持 2。
+    /^[a-z0-9]+$/.test(t) ? t.length >= 3 : t.length >= 2
+  );
   let best = '';
   for (const t of tokens) if (t.length > best.length) best = t;
   return best;
@@ -259,7 +272,7 @@ function keywordAnchor(keyword: string): string {
 
 /** 压成只含字母/数字/汉字的小写串，方便做包含判断（也顺手抹掉标点差异）。 */
 function normText(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '');
+  return foldLatin(s).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '');
 }
 
 /** 播放数可能给数字也可能给字符串，统一转 Number，非数字当 0。 */
