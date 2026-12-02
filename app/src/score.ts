@@ -102,7 +102,10 @@ export async function scoreItem(input: ScoreInput, radar: Radar): Promise<ItemSc
   const user = `请按你的评分标准给下面这条内容打分。\n\n---\n${itemBlock(input)}\n---`;
 
   const model = cfg.model;
-  let first = await chatJson<RawParsed>(user, { system, model, temperature: 0.2, maxTokens: 1600 });
+  // 重点游戏的排序已经不看模型总分（三池用客观证据分），所以这类条目只值一次调用：
+  // 直接把预算给到 2400，避免「1600 被截断 → 再补一次 3200」等于每条打两遍。
+  const firstBudget = radar === 'game' ? 2400 : 1600;
+  let first = await chatJson<RawParsed>(user, { system, model, temperature: 0.2, maxTokens: firstBudget });
   // flash 档模型的推理有时候会把输出预算吃光，JSON 被截断。
   // 这类失败只是「话没说完」，不是判断错误，给一次更大的预算重试比直接丢掉划算。
   if (!first || !Array.isArray(first.axes)) {
@@ -118,10 +121,11 @@ export async function scoreItem(input: ScoreInput, radar: Radar): Promise<ItemSc
 
   // AIHOT 的双打分精神：分数贴着门槛时再打一次，取均值降低随机性。
   // 这里不做无脑两遍，只在「可能改变结论」的区间复检，省 token。
+  // 重点游戏不打第二遍：它的排序看客观证据分，模型总分只用来记录，重打没有收益。
   const threshold = THRESHOLDS[radar][(input.tier >= 1 && input.tier <= 3 ? input.tier : 1) as 1 | 2 | 3];
   // 复检两个区间：①贴着门槛（结论会翻）②总分很高（编辑当天真会动手）。
   // 高分区不打第二遍是个漏洞——低分误判只是沉底没人看，高分误判会让人白跑一趟。
-  if (Math.abs(total - threshold) <= 8 || total >= HIGH_SCORE_RECHECK) {
+  if (radar === 'topic' && (Math.abs(total - threshold) <= 8 || total >= HIGH_SCORE_RECHECK)) {
     const second = await chatJson<RawParsed>(user, { system, model, temperature: 0.6, maxTokens: 1600 });
     if (second && Array.isArray(second.axes)) {
       const axes2: AxisScore[] = second.axes

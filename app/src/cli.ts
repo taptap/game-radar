@@ -253,7 +253,10 @@ async function main(): Promise<void> {
 
     case 'prune': {
       const r = prune(Number(flag('days') ?? 45));
-      log(`清理完成：删除 ${r.items} 条过期条目，剩余事件 ${r.events} 个`);
+      log(
+        `清理完成：删除 ${r.items} 条过期条目、${r.snapshots} 行快照、${r.runs} 条运行日志、` +
+          `${r.alias} 行过期别名缓存，剩余事件 ${r.events} 个`
+      );
       return;
     }
 

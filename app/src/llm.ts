@@ -29,6 +29,34 @@ function release(): void {
 
 export class BudgetExceeded extends Error {}
 
+/**
+ * 只重试「等一会儿就会好」的失败：限流、网关/上游抖动、超时。
+ * 参数错误（400）、鉴权失败（401/403）、模型不存在（404）重试一百次也一样，
+ * 直接抛出去让人看见，别把真问题藏在重试里。
+ */
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+const MAX_RETRIES = 2;
+const BACKOFF_MS = [1500, 4000];
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/** Retry-After 可能是秒数，也可能是 HTTP 日期。上限 60 秒，别让守护进程卡死。 */
+function retryAfterMs(raw?: string | null): number | null {
+  if (!raw) return null;
+  const secs = Number(raw);
+  if (Number.isFinite(secs) && secs >= 0) return Math.min(60_000, secs * 1000);
+  const at = Date.parse(raw);
+  if (!Number.isNaN(at)) return Math.min(60_000, Math.max(0, at - Date.now()));
+  return null;
+}
+
+/** 网络层失败（status 0）统一按可重试处理：超时、连接被重置、DNS 抖动都在这类里。 */
+function isRetryable(status: number): boolean {
+  return status === 0 || RETRYABLE_STATUS.has(status);
+}
+
 export interface ChatOpts {
   system?: string;
   /** 覆盖模型 */
@@ -61,27 +89,38 @@ export async function chat(user: string, opts: ChatOpts = {}): Promise<string> {
     if (opts.json) body.response_format = { type: 'json_object' };
     if (opts.maxTokens) body.max_tokens = opts.maxTokens;
 
-    stats.calls++;
-    const res = await postJson(
-      `${cfg.baseUrl}/chat/completions`,
-      body,
-      { Authorization: `Bearer ${cfg.apiKey}` },
-      cfg.timeoutMs
-    );
+    for (let attempt = 0; ; attempt++) {
+      stats.calls++;
+      const res = await postJson(
+        `${cfg.baseUrl}/chat/completions`,
+        body,
+        { Authorization: `Bearer ${cfg.apiKey}` },
+        cfg.timeoutMs
+      );
 
-    if (!res.ok) {
-      stats.failures++;
+      if (res.ok) {
+        const j = res.json as {
+          choices?: Array<{ message?: { content?: string } }>;
+          usage?: { prompt_tokens?: number; completion_tokens?: number };
+        };
+        stats.promptTokens += j.usage?.prompt_tokens ?? 0;
+        stats.completionTokens += j.usage?.completion_tokens ?? 0;
+        return j.choices?.[0]?.message?.content ?? '';
+      }
+
       const e = res.json as { error?: { message?: string } } | null;
-      throw new Error(`LLM ${res.status}: ${e?.error?.message ?? JSON.stringify(res.json)?.slice(0, 300)}`);
+      const detail = e?.error?.message ?? JSON.stringify(res.json)?.slice(0, 300);
+      // 只有最终放弃时才记一次失败：一次重试后成功不该在日报里留下「失败」。
+      if (!isRetryable(res.status) || attempt >= MAX_RETRIES) {
+        stats.failures++;
+        throw new Error(`LLM ${res.status}: ${detail}`);
+      }
+      const wait = retryAfterMs(res.retryAfter) ?? BACKOFF_MS[attempt];
+      console.warn(
+        `[llm] ${res.status} ${res.error ?? detail?.slice(0, 80)}；${Math.round(wait / 100) / 10}s 后重试（第 ${attempt + 1}/${MAX_RETRIES} 次）`
+      );
+      await sleep(wait);
     }
-
-    const j = res.json as {
-      choices?: Array<{ message?: { content?: string } }>;
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
-    };
-    stats.promptTokens += j.usage?.prompt_tokens ?? 0;
-    stats.completionTokens += j.usage?.completion_tokens ?? 0;
-    return j.choices?.[0]?.message?.content ?? '';
   } finally {
     release();
   }

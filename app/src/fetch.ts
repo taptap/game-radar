@@ -102,7 +102,7 @@ export async function postJson(
   body: unknown,
   headers: Record<string, string>,
   timeoutMs = 120000
-): Promise<{ ok: boolean; status: number; json: unknown; error?: string }> {
+): Promise<{ ok: boolean; status: number; json: unknown; error?: string; retryAfter?: string | null }> {
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -117,7 +117,8 @@ export async function postJson(
     } catch {
       json = { raw: text.slice(0, 2000) };
     }
-    return { ok: res.ok, status: res.status, json };
+    // 限流时服务端会告诉我们要等多久，比我们自己猜的退避时间准。
+    return { ok: res.ok, status: res.status, json, retryAfter: res.headers.get('retry-after') };
   } catch (e) {
     return { ok: false, status: 0, json: null, error: e instanceof Error ? e.message : String(e) };
   }

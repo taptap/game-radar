@@ -5,7 +5,15 @@ import { chatJson } from './llm.ts';
 import { exec, log, nowIso, q } from './db.ts';
 import type { Radar } from './types.ts';
 
-const BATCH = 25;
+const BATCH: Record<Radar, number> = {
+  // 作品预筛每条要回「分数 + 相关性 + 作品名」，25 条一批时 JSON 常被输出预算截断，
+  // 而截断在旧逻辑里等于「这批 25 款作品这一轮全白筛」。降到 12 条、预算给到 2400。
+  game: 12,
+  topic: 25,
+};
+// 12 条一组、2400 预算实测仍偶发截断（会走对半重试，多花一次调用）；
+// 给到 3000 让常规批次一次过，只有真异常才触发拆分。
+const BATCH_TOKENS: Record<Radar, number> = { topic: 2000, game: 3000 };
 
 /** 相关性分类：off 的内容不进热点榜（地震、案件这类硬社会新闻） */
 const RELATED = { KEEP: new Set(['game', 'acg', 'tech', 'society', 'off']) };
@@ -112,25 +120,26 @@ export async function prescreenQueue(
   let calls = 0;
   let failed = 0;
 
-  for (let start = 0; start < rows.length; start += BATCH) {
-    const batch = rows.slice(start, start + BATCH);
+  /**
+   * 跑一小批。返回入库条数；返回的不是合法 JSON（多半是输出被截断）就抛错，
+   * 交给外层决定要不要对半拆开重试——漏筛一批等于 12–25 条内容晚一天见人。
+   */
+  const runBatch = async (batch: Row[]): Promise<number> => {
     const lines = batch.map((r, idx) => {
       const sum = (r.summary ?? '').replace(/\s+/g, ' ').slice(0, 110);
       return `${idx + 1}. [${r.source_name}] ${r.title}${sum ? ` —— ${sum}` : ''}`;
     });
-    try {
-      const resp = await chatJson<BatchResp>(lines.join('\n'), {
-        system,
-        temperature: 0.1,
-        maxTokens: 2000,
-        // 粗排一次要跑几十批，用便宜模型能省一个数量级
-        model: llmConfig().cheapModel || undefined,
-      });
-      calls++;
-      if (!resp?.scores?.length) {
-        failed++;
-        continue;
-      }
+    const resp = await chatJson<BatchResp>(lines.join('\n'), {
+      system,
+      temperature: 0.1,
+      maxTokens: BATCH_TOKENS[radar],
+      // 粗排一次要跑几十批，用便宜模型能省一个数量级
+      model: llmConfig().cheapModel || undefined,
+    });
+    calls++;
+    if (!resp?.scores?.length) throw new Error('返回不是合法 JSON，或 scores 为空');
+    {
+      let applied = 0;
       for (const s of resp.scores) {
         const idx = Number(s.i) - 1;
         if (!Number.isInteger(idx) || idx < 0 || idx >= batch.length) continue;
@@ -155,11 +164,37 @@ export async function prescreenQueue(
           g,
           ge
         );
-        screened++;
+        applied++;
       }
+      return applied;
+    }
+  };
+
+  const size = BATCH[radar];
+  for (let start = 0; start < rows.length; start += size) {
+    const batch = rows.slice(start, start + size);
+    try {
+      screened += await runBatch(batch);
     } catch (e) {
-      failed++;
-      log(`[预筛/${radar}] 批次失败：${e instanceof Error ? e.message : String(e)}`);
+      const msg = e instanceof Error ? e.message : String(e);
+      if (batch.length <= 1) {
+        failed++;
+        log(`[预筛/${radar}] 批次失败（1 条）：${msg}`);
+        continue;
+      }
+      // 整批挂掉通常就是输出被截断。对半拆开再试一次，比让这批作品干等一轮划算。
+      log(`[预筛/${radar}] 批次失败（${batch.length} 条）：${msg}；对半重试`);
+      const mid = Math.ceil(batch.length / 2);
+      for (const half of [batch.slice(0, mid), batch.slice(mid)]) {
+        try {
+          screened += await runBatch(half);
+        } catch (e2) {
+          failed++;
+          log(
+            `[预筛/${radar}] 拆分后仍失败（${half.length} 条）：${e2 instanceof Error ? e2.message : String(e2)}`
+          );
+        }
+      }
     }
   }
 

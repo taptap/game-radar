@@ -291,9 +291,23 @@ export function exportStatic(): Record<string, number> {
   return counts;
 }
 
-/** 只保留最近 N 天的条目。GitHub 上要靠这个把仓库体积压住。 */
-export function prune(days = 45): { items: number; events: number } {
-  const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
+/**
+ * 只保留最近 N 天的条目。GitHub 上要靠这个把仓库体积压住。
+ *
+ * 除了条目本身，还有三张「只增不减」的表要顺手收一下：
+ * - `snapshots` 是涨速的唯一数据源，留半年足够算 7 天/30 天涨幅；
+ * - `runs` 只是运行日志，90 天前的没有回看价值；
+ * - `alias_cache` 有 TTL（命中 30 天 / 确认查不到 7 天），过期行永远读不到，纯占地方。
+ */
+export function prune(days = 45): {
+  items: number;
+  events: number;
+  snapshots: number;
+  runs: number;
+  alias: number;
+} {
+  const now = Date.now();
+  const cutoff = new Date(now - days * 86_400_000).toISOString();
   const before = q<{ n: number }>('SELECT COUNT(*) AS n FROM items')[0]?.n ?? 0;
 
   exec('DELETE FROM items WHERE COALESCE(published_at, fetched_at) < ?', cutoff);
@@ -302,7 +316,35 @@ export function prune(days = 45): { items: number; events: number } {
   // 没有任何条目的事件也一起清掉
   exec('DELETE FROM events WHERE id NOT IN (SELECT DISTINCT event_id FROM items WHERE event_id IS NOT NULL)');
 
+  // snapshots.day 是 'YYYY-MM-DD' 字符串，按字典序和日期边界比较
+  const snapshotCutoff = new Date(now - 180 * 86_400_000).toISOString().slice(0, 10);
+  const snaps = q<{ n: number }>('SELECT COUNT(*) AS n FROM snapshots')[0]?.n ?? 0;
+  exec('DELETE FROM snapshots WHERE day < ?', snapshotCutoff);
+  const snapsAfter = q<{ n: number }>('SELECT COUNT(*) AS n FROM snapshots')[0]?.n ?? 0;
+
+  const runsCutoff = new Date(now - 90 * 86_400_000).toISOString();
+  const runsBefore = q<{ n: number }>('SELECT COUNT(*) AS n FROM runs')[0]?.n ?? 0;
+  exec('DELETE FROM runs WHERE started_at < ?', runsCutoff);
+  const runsAfter = q<{ n: number }>('SELECT COUNT(*) AS n FROM runs')[0]?.n ?? 0;
+
+  // 和 steam.ts 里 readAlias() 的 TTL 保持一致：命中 30 天、确认查不到 7 天
+  const hitCutoff = new Date(now - 30 * 86_400_000).toISOString();
+  const missCutoff = new Date(now - 7 * 86_400_000).toISOString();
+  const aliasBefore = q<{ n: number }>('SELECT COUNT(*) AS n FROM alias_cache')[0]?.n ?? 0;
+  exec(
+    'DELETE FROM alias_cache WHERE (appid IS NOT NULL AND at < ?) OR (appid IS NULL AND at < ?)',
+    hitCutoff,
+    missCutoff
+  );
+  const aliasAfter = q<{ n: number }>('SELECT COUNT(*) AS n FROM alias_cache')[0]?.n ?? 0;
+
   const after = q<{ n: number }>('SELECT COUNT(*) AS n FROM items')[0]?.n ?? 0;
   const events = q<{ n: number }>('SELECT COUNT(*) AS n FROM events')[0]?.n ?? 0;
-  return { items: before - after, events };
+  return {
+    items: before - after,
+    events,
+    snapshots: snaps - snapsAfter,
+    runs: runsBefore - runsAfter,
+    alias: aliasBefore - aliasAfter,
+  };
 }
