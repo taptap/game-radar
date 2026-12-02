@@ -644,83 +644,157 @@ function md(src) {
   return out.join('');
 }
 
+function poolName(k) {
+  return { upcoming: '抢跑', launch: '首发', surge: '黑马' }[k] || k;
+}
+
+/**
+ * 存档 = 按周复盘，不是按天翻流水账。
+ *
+ * 按天平铺的根本问题：一款游戏、一个话题会连着几天各占一条，
+ * 一周看下来全是「GTA6 补丁 / GTA6 原声 / GTA6 销量」。
+ * 所以后端（src/archive.ts）按自然周把同类条目并成一组、把三池去重，
+ * 这里只负责把「一周里真正有几件事」摊开给人看。
+ */
 async function renderArchive() {
   const el = $('#view-archive');
   el.innerHTML = '<div class="empty">载入中…</div>';
   try {
-    const list = await getDigests();
-    if (!list.length) {
-      el.innerHTML = '<div class="empty">还没有日报。云端每天 8 点会自动生成一份。</div>';
+    const weeks = await api(DATA('archive-weekly'));
+    if (!Array.isArray(weeks) || !weeks.length) {
+      el.innerHTML = '<div class="empty">还没有可复盘的存档。云端每天跑一次后这里就会有数据。</div>';
       return;
     }
-    const want = state.digestDate || list[0].date;
-    const chips = list
-      .slice(0, 30)
-      .map((d) => `<button class="dchip${d.date === want ? ' on' : ''}" data-date="${esc(d.date)}">${esc(d.date.slice(5))}</button>`)
+    const cur = weeks.find((w) => w.key === state.week) ?? weeks[0];
+    const chips = weeks
+      .map(
+        (w) =>
+          `<button class="wchip${w.key === cur.key ? ' on' : ''}" data-week="${esc(w.key)}">${esc(w.label)}</button>`
+      )
       .join('');
-    el.innerHTML = `<div class="dbar">${chips}</div><div id="dbody" class="empty">载入中…</div>`;
-    el.querySelectorAll('.dchip').forEach((b) =>
+
+    const groups = cur.topics
+      .map((g, i) => {
+        const rel = g.related.length
+          ? `<button class="wg-more" data-more="${i}" data-n="${g.related.length}">还有 ${g.related.length} 条同类</button>
+             <div class="wg-rel" id="wrel${i}" hidden>${g.related
+               .map(
+                 (r) =>
+                   `<a class="wg-ri" href="${esc(r.url)}" target="_blank" rel="noopener"><span>${esc(r.title)}</span><em>${esc(r.source)}</em></a>`
+               )
+               .join('')}</div>`
+          : '';
+        return `<article class="wg">
+          <div class="wg-rank">${i + 1}</div>
+          <div class="wg-body">
+            <a class="wg-t" href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.title)}</a>
+            <div class="wg-meta"><b>${g.total}</b> 分 · ${esc(g.source)} · ${esc(relTime(g.published_at))}${
+              g.by === 'game' && g.game ? ` · ${esc(g.game)}` : ''
+            }</div>
+            ${rel}
+          </div>
+        </article>`;
+      })
+      .join('');
+
+    const poolBlock = (k) => {
+      const list = cur.games[k] ?? [];
+      if (!list.length) return '';
+      return `<div class="wp">
+        <div class="wp-h">${poolName(k)}<span>${list.length}</span></div>
+        ${list
+          .map((g) => {
+            const img = g.shot || g.image;
+            return `<a class="wgi" href="${esc(g.url)}" target="_blank" rel="noopener">
+              ${img ? `<img src="${esc(img)}" alt="" loading="lazy" />` : '<i class="wgi-ph"></i>'}
+              <span class="wgi-b">
+                <b>${esc(g.name)}</b>
+                <em>${esc(g.stage_label || '')}${g.days > 1 ? ` · 上榜 ${g.days} 天` : ''}</em>
+              </span>
+              <span class="wgi-s">${g.score}</span>
+            </a>`;
+          })
+          .join('')}
+      </div>`;
+    };
+
+    // 底部入口：原始 Markdown 日报，按天列出来，方便整段复制发群。
+    const days = [];
+    for (let t = Date.parse(`${cur.from}T12:00:00+08:00`); ; t += 86400000) {
+      const d = new Date(t + 8 * 3600000).toISOString().slice(0, 10);
+      if (d > cur.to) break;
+      days.push(d);
+    }
+    // 本周还在进行中时，未来几天没有日报；本地 `/api/digest` 对不存在的日期直接 404，
+    // 所以逐天兜住——一天拿不到不该让整块存档变错误页。
+    const raws = await Promise.all(
+      days.map(async (d) => {
+        try {
+          const g = await getDigest(d);
+          return { date: d, md: g?.markdown ?? '' };
+        } catch {
+          return { date: d, md: '' };
+        }
+      })
+    );
+    const rawRows = raws
+      .filter((r) => r.md)
+      .map(
+        (r) => `<div class="wraw-row">
+          <div class="wraw-h"><b>${esc(r.date)}</b><button class="mini" data-copy="${esc(r.date)}">复制 Markdown</button></div>
+          <pre class="wraw-md" id="wmd-${esc(r.date)}">${esc(r.md)}</pre>
+        </div>`
+      )
+      .join('');
+
+    el.innerHTML = `
+      <div class="wbar">${chips}</div>
+      <div class="wk">
+        <section class="wk-col">
+          <div class="wk-head">选题复盘<span>${cur.counts.groups} 组 / ${cur.counts.topics} 条</span></div>
+          ${groups || '<div class="empty">这一周没有过线的选题</div>'}
+        </section>
+        <aside class="wk-col wk-side">
+          <div class="wk-head">重点游戏<span>${cur.counts.games} 款</span></div>
+          ${['upcoming', 'launch', 'surge'].map(poolBlock).join('') || '<div class="empty">这一周三池没出货</div>'}
+        </aside>
+      </div>
+      <details class="wraw">
+        <summary>本周原始日报（${rawRows ? '按天，可复制发群' : '暂无'}）</summary>
+        ${rawRows || '<div class="empty">这一周的日报还没生成</div>'}
+      </details>`;
+
+    el.querySelectorAll('.wchip').forEach((b) =>
       b.addEventListener('click', () => {
-        state.digestDate = b.dataset.date;
+        state.week = b.dataset.week;
         renderArchive();
       })
     );
-
-    const d = await getDigest(want);
-    const body = $('#dbody');
-    if (!body) return;
-    // 只留题目索引，全文折叠——存档是用来回溯的，不是用来看的
-    // 索引按日报自己的章节分组（一、选题雷达 / 二、重点游戏雷达 …），
-    // 编号也跟着章节走，不然会出现两个「1」。
-    const blocks = [];
-    let cur = null;
-    let hn = 0;
-    for (const line of String(d.markdown || '').split('\n')) {
-      if (line.startsWith('## ')) {
-        const title = line.slice(3).trim();
-        cur = { title, rows: [], isGame: /重点游戏/.test(title) };
-        blocks.push(cur);
-      } else if (line.startsWith('### ')) {
-        hn += 1;
-        const h = line.slice(4).trim();
-        const m = h.match(/^(\d+)\.\s*(.*)$/);
-        if (m && cur) cur.rows.push({ n: m[1], t: m[2], id: `s${hn}` });
-        else if (cur && cur.isGame && /^(抢跑|首发|黑马)/.test(h)) cur.rows.push({ head: true, t: h.replace(/（.*$/, '').trim() });
-      } else if (/^- \*\*《/.test(line) && cur && cur.isGame) {
-        // 三池的成员是无序列表（`- **《作品》 · 池内 N 分**`），
-        // 让它们也进索引——不然存档只能跳选题，看不到当天进了哪几款。
-        hn += 1;
-        // 行样子：`- **《作品名》 · 池内 81 分** — 一句话结论`
-        const m = line.match(/^- \*\*《([^》]+)》(.*?)\*\*\s*(?:—\s*)?(.*)$/);
-        if (m) {
-          const tag = m[2].replace(/^\s*·\s*/, '').trim();
-          cur.rows.push({ n: '·', t: `${m[1]}${tag ? ` · ${tag}` : ''}${m[3] ? ` — ${m[3]}` : ''}`, id: `s${hn}` });
+    el.querySelectorAll('.wg-more').forEach((b) =>
+      b.addEventListener('click', () => {
+        const box = $(`#wrel${b.dataset.more}`);
+        if (!box) return;
+        box.hidden = !box.hidden;
+        b.textContent = box.hidden ? `还有 ${b.dataset.n} 条同类` : '收起同类';
+      })
+    );
+    el.querySelectorAll('[data-copy]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const pre = $(`#wmd-${b.dataset.copy}`);
+        if (!pre) return;
+        try {
+          await navigator.clipboard.writeText(pre.textContent ?? '');
+          b.textContent = '已复制';
+        } catch {
+          // 非 https / 无权限时退回选中文本，让人自己按 ⌘C
+          const r = document.createRange();
+          r.selectNodeContents(pre);
+          const sel = getSelection();
+          sel.removeAllRanges();
+          sel.addRange(r);
+          b.textContent = '已选中，按 ⌘C';
         }
-      }
-    }
-    const idx = blocks
-      .filter((b) => b.rows.length)
-      .map(
-        (b) => `<div class="dix-sec"><h4>${esc(b.title)}</h4>${b.rows
-          .map((r) =>
-            r.head
-              ? `<div class="dix-head">${esc(r.t)}</div>`
-              : `<a class="dix-row" href="#${r.id}"><b>${r.n}</b><span>${esc(r.t)}</span></a>`
-          )
-          .join('')}</div>`
-      )
-      .join('');
-    body.className = '';
-    body.innerHTML = `
-      <div class="dix">${idx || '<div class="empty">这一天没有条目</div>'}</div>
-      <details class="dall"><summary>看完整日报</summary><div class="md">${md(d.markdown || '')}</div></details>`;
-    body.querySelectorAll('.dix-row').forEach((a) =>
-      a.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        const det = body.querySelector('.dall');
-        if (det) det.open = true;
-        const target = body.querySelector(`#${a.getAttribute('href').slice(1)}`);
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => (b.textContent = '复制 Markdown'), 1600);
       })
     );
   } catch (e) {

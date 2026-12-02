@@ -9,6 +9,7 @@ import { thresholdFor } from './score.ts';
 import { computeHeat } from './cluster.ts';
 import { getDigest, listDigests } from './digest.ts';
 import { allSources } from './sources.ts';
+import { buildWeeklyArchive } from './archive.ts';
 import { exec, q } from './db.ts';
 import { displayScore, diversify } from './rank.ts';
 import type { Radar } from './types.ts';
@@ -171,13 +172,19 @@ export function exportStatic(): Record<string, number> {
   write('digests.json', digests);
   counts.digests = digests.length;
 
+  // 存档页的按周复盘：跨天同类项合并 + 三池去重，只读库里已有的分数。
+  const weeks = buildWeeklyArchive();
+  write('archive-weekly.json', weeks);
+  counts.weeks = weeks.length;
+
   stampAssets();
 
   if (digests.length) {
     const latest = digests[0];
     write('digest-latest.json', { date: latest.date, markdown: getDigest(latest.date) });
     // 日报历史，供静态页切换
-    const history = digests.slice(0, 14).map((d) => ({ date: d.date, markdown: getDigest(d.date) }));
+    // 存档底部要能按天复制原始日报发群，所以带上库里全部日期的正文。
+    const history = digests.map((d) => ({ date: d.date, markdown: getDigest(d.date) }));
     write('digest-history.json', history);
   }
 
