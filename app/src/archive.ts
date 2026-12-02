@@ -21,6 +21,7 @@ import { board } from './pipeline.ts';
 import { buildPools, type PooledEntry } from './pools.ts';
 import { rising } from './snapshots.ts';
 import { displayScore, normGame } from './rank.ts';
+import { parseEvidence } from './evidence.ts';
 import { thresholdFor } from './score.ts';
 import { q } from './db.ts';
 import type { BoardEntry } from './pipeline.ts';
@@ -77,9 +78,14 @@ export interface WeeklyGame {
   score: number;
   /** 这一周在榜单上出现了几天。 */
   days: number;
+  /** 紧凑指标胶囊：上线 19天 / 评价 2638条 / 好评 97% / B站 136.4万。 */
+  pills: string[];
   verdict: string;
+  angle: string;
   facts: string | null;
   stage_label: string | null;
+  /** 封面（实机图优先），给详情抽屉用。 */
+  cover: string | null;
   source: string;
   url: string;
   image: string | null;
@@ -264,8 +270,61 @@ function groupTopics(items: BoardEntry[], now: number): WeeklyGroup[] {
         .map((r) => toItem(r, now)),
     });
   }
-  groups.sort((a, b) => b.display - a.display || b.total - a.total);
+  // 存档是复盘，不是今日榜：按**原始分**倒序，本周最重的事排最前，衰减只用来挑组内主条目。
+  groups.sort((a, b) => b.total - a.total || b.display - a.display);
   return groups;
+}
+
+/** 老数据里混进来的判断句。存档是复盘事实，不摆结论。 */
+const JUNK_VERDICT =
+  /不是我们的标的|不值得|不进引进队列|最多做渠道上架|建议放弃|不建议|有待观察|值得接触|可以接触|体量偏小|已错过|窗口已过|优先级不高/g;
+
+function cleanJunk(v: string): string {
+  return String(v ?? '')
+    .split(/[；;]/)
+    .map((x) => x.trim())
+    .filter((x) => x && !JUNK_VERDICT.test(x))
+    .join('；');
+}
+
+/** 1.2 万 / 2638 这种读起来最省事的写法。 */
+function fmtNum(n: number): string {
+  if (n >= 10000) {
+    const v = n / 10000;
+    return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')}万`;
+  }
+  return String(Math.round(n));
+}
+
+/**
+ * 从 facts 里抠出 3–4 个能一眼看懂的数。
+ *
+ * 卡片上写一整行 facts 没人读，写「评价 2638 条 · 好评 97%」反而立刻能判断体量，
+ * 细节留给抽屉。
+ */
+function pillsOf(g: { facts: string | null; verdict: string; stage_label: string | null }): string[] {
+  const ev = parseEvidence(g.facts);
+  const text = `${g.stage_label ?? ''} ${g.verdict} ${g.facts ?? ''}`;
+  const out: string[] = [];
+  const push = (x: string) => {
+    if (x && !out.includes(x)) out.push(x);
+  };
+  if (ev.ageDays == null) {
+    push('未发售');
+    if (/demo|试玩/i.test(text)) push('有 Demo');
+  } else if (ev.ageDays >= 1) {
+    push(`上线 ${ev.ageDays}天`);
+  }
+  if (/IGF/i.test(text)) push('IGF 入围');
+  if (ev.reviews != null && ev.reviews > 0) push(`评价 ${fmtNum(ev.reviews)}条`);
+  if (ev.rate != null) push(`好评 ${Math.round(ev.rate)}%`);
+  // plays 本来就是「万」为单位（B站中位数），别再走 fmtNum 当成条数。
+  if (ev.plays != null && ev.plays > 0) {
+    const v = ev.plays >= 100 ? String(Math.round(ev.plays)) : ev.plays.toFixed(1).replace(/\.0$/, '');
+    push(`B站 ${v}万`);
+  }
+  if (ev.sources != null && ev.sources >= 2) push(`${ev.sources} 家媒体`);
+  return out.slice(0, 4);
 }
 
 function toGame(e: PooledEntry): WeeklyGame {
@@ -274,9 +333,12 @@ function toGame(e: PooledEntry): WeeklyGame {
     pool: (e.stage as WeeklyGame['pool']) ?? 'launch',
     score: Math.round(Number(e.stage_score ?? e.total)),
     days: 1,
-    verdict: e.verdict,
+    pills: pillsOf({ facts: e.facts, verdict: e.verdict, stage_label: e.stage_label ?? null }),
+    verdict: cleanJunk(e.verdict),
+    angle: String(e.angle ?? '').trim(),
     facts: e.facts,
     stage_label: e.stage_label ?? null,
+    cover: e.shot ?? e.image ?? null,
     source: e.source_name,
     url: e.url,
     image: e.image,

@@ -649,11 +649,24 @@ button { font-family: inherit; }
 .wp { padding: 10px 14px 4px; }
 .wp-h { font-size: 12px; font-weight: 600; color: var(--mute); margin-bottom: 6px; }
 .wp-h span { margin-left: 6px; font-weight: 400; }
-.wgi { display: flex; gap: 10px; align-items: center; padding: 7px 0; text-decoration: none; border-bottom: 1px solid var(--line-soft); }
+.wgi { display: flex; gap: 10px; align-items: center; padding: 7px 0; text-decoration: none; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.wgi:hover { background: #fafbfc; }
+.wgi-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.wpill {
+  font-style: normal;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #4b5563;
+  background: #f3f4f6;
+  border-radius: 6px;
+  padding: 0 6px;
+}
+.wpill.dim { color: var(--mute); background: transparent; padding: 0; }
 .wgi:last-child { border-bottom: 0; }
 .wgi img { width: 54px; height: 32px; object-fit: cover; border-radius: 5px; flex: none; }
 .wgi-ph { width: 54px; height: 32px; border-radius: 5px; flex: none; background: linear-gradient(135deg, #e2e8f0, #cbd5e1); }
 .wgi-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wgi-b { padding: 2px 0; }
 .wgi-b b { font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wgi-b em { font-style: normal; font-size: 11px; color: var(--mute); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wgi-s { font-family: var(--num); font-size: 13px; color: var(--accent); flex: none; }
