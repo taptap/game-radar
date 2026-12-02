@@ -699,20 +699,41 @@ async function renderArchive() {
 
     const poolBlock = (k) => {
       const list = cur.games[k] ?? [];
-      if (!list.length) return '';
+      if (!list.length) return ''; // 本周这一池没出货就整块不渲染，别留空标题占地方
       return `<div class="wp">
         <div class="wp-h">${poolName(k)}<span>${list.length}</span></div>
         ${list
-          .map((g) => {
-            const img = g.shot || g.image;
-            return `<a class="wgi" href="${esc(g.url)}" target="_blank" rel="noopener">
+          .map((g, i) => {
+            const img = g.cover || g.shot || g.image;
+            const id = `arc:${cur.key}:${k}:${i}`;
+            // 抽屉读的是 BoardEntry，这里拼一个同形的壳，点开就是同一套详情。
+            GAME_ENTRIES.set(id, {
+              item_id: id,
+              title: g.name,
+              games: [g.name],
+              stage: g.pool,
+              stage_score: g.score,
+              stage_label: g.stage_label || null,
+              verdict: g.verdict,
+              angle: g.angle || null,
+              facts: g.facts,
+              url: g.url,
+              image: g.cover || g.image || null,
+              shot: g.cover || g.shot || null,
+              appid: g.appid ?? null,
+              source_name: g.source,
+            });
+            const pills = (g.pills || []).map((p) => `<i class="wpill">${esc(p)}</i>`).join('');
+            return `<div class="wgi" data-id="${esc(id)}" data-rank="${i + 1}" role="button" tabindex="0">
               ${img ? `<img src="${esc(img)}" alt="" loading="lazy" />` : '<i class="wgi-ph"></i>'}
               <span class="wgi-b">
                 <b>${esc(g.name)}</b>
-                <em>${esc(g.stage_label || '')}${g.days > 1 ? ` · 上榜 ${g.days} 天` : ''}</em>
+                <span class="wgi-pills">${pills}${
+                  g.days > 1 ? `<i class="wpill dim">上榜 ${g.days} 天</i>` : ''
+                }</span>
               </span>
               <span class="wgi-s">${g.score}</span>
-            </a>`;
+            </div>`;
           })
           .join('')}
       </div>`;
@@ -936,6 +957,11 @@ document.addEventListener('click', async (e) => {
     }
   }
   // 点卡片空白处（不是右上角 ☆/×，也不是封面和标题上的链接）→ 滑出详情抽屉
+  const wgi = e.target.closest('.wgi');
+  if (wgi && wgi.dataset.id) {
+    openDrawer(wgi.dataset.id, Number(wgi.dataset.rank));
+    return;
+  }
   const gc = e.target.closest('.gc');
   if (gc && !e.target.closest('a') && gc.dataset.id) {
     openDrawer(gc.dataset.id, gc.dataset.rank ? Number(gc.dataset.rank) : null);
