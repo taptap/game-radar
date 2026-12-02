@@ -29,7 +29,37 @@ function relTime(iso) {
 }
 
 const DEFAULT_DAYS = { topic: 3, game: 14 };
-const state = { view: 'topic', days: 3, all: false, cache: new Map(), static: false, mustknow: null };
+const state = {
+  view: 'topic', days: 3, all: false, cache: new Map(), static: false, mustknow: null,
+  // 重点游戏的池子筛选（all / upcoming / launch / surge）
+  pool: 'all',
+  // 选题默认只放 15 条，展开才全量
+  topicOpen: false,
+  // 只看标星
+  starOnly: false,
+};
+
+/**
+ * 本地工作台状态：标星与隐藏都只存在这台浏览器里，不上传、不进库。
+ * 键格式 `star:<item_id>` / `hide:<item_id>`，一个对象装两种，便于一次读写。
+ */
+const FLAG_KEY = 'radar.flags.v1';
+function flagsAll() {
+  try { return JSON.parse(localStorage.getItem(FLAG_KEY) || '{}'); } catch { return {}; }
+}
+function flagGet(kind, id) { return !!flagsAll()[`${kind}:${id}`]; }
+function flagToggle(kind, id) {
+  const f = flagsAll();
+  const k = `${kind}:${id}`;
+  if (f[k]) delete f[k]; else f[k] = 1;
+  localStorage.setItem(FLAG_KEY, JSON.stringify(f));
+  return !!f[k];
+}
+function flagsClear(kind) {
+  const f = flagsAll();
+  for (const k of Object.keys(f)) if (k.startsWith(`${kind}:`)) delete f[k];
+  localStorage.setItem(FLAG_KEY, JSON.stringify(f));
+}
 
 async function api(path) {
   const r = await fetch(path, { cache: 'no-store' });
@@ -148,9 +178,14 @@ const cleanVerdict = (v) => {
   return parts.join('；') || cleaned;
 };
 
-function card(e, passing, lead, prevSrc, radar) {
+function card(e, passing, lead, prevSrc, radar, ctx = {}) {
   const isGame = radar === 'game';
-  const cls = [passing ? 'pass' : 'fail', lead ? 'lead' : '', isGame ? 'game' : '', isGame && cardImage(e) ? '' : 'nocover']
+  const starred = flagGet('star', e.item_id);
+  const hidden = flagGet('hide', e.item_id);
+  // ≥80 分的选题给一条极细的深色竖线：一屏里最值得写的三五条要能被眼睛直接抓到
+  const high = radar === 'topic' && (e.total ?? 0) >= 80;
+  const cls = [passing ? 'pass' : 'fail', lead ? 'lead' : '', isGame ? 'game' : '', isGame && cardImage(e) ? '' : 'nocover',
+    starred ? 'starred' : '', hidden ? 'ishidden' : '', high ? 'high' : '']
     .join(' ').replace(/\s+/g, ' ').trim();
   const tierBadge = e.tier === 3 ? '<span class="tier3">一手</span>' : '';
   const heat = e.event_sources > 1 ? `<span>${e.event_sources} 源在说</span>` : '';
@@ -161,6 +196,9 @@ function card(e, passing, lead, prevSrc, radar) {
     ? `<span class="stage ${stageClass(e.stage_label)}">${esc(e.stage_label)}</span>` : '';
   // 编辑部在 Slack 里圈过的标的：分数不够也保留，标出来免得被当成漏掉的
   const watchTag = e.watch ? '<span class="watchtag">编辑部圈过</span>' : '';
+  // 今日焦点不再单独占一个大框——它和抢跑池说的是同一批游戏。
+  // 改成卡片上的一枚角标，既省版面，也不会让人以为上面和下面是两批东西。
+  const focusTag = ctx.focus ? '<span class="focustag">★ 今日焦点</span>' : '';
 
   const headline = isGame ? (e.games && e.games[0]) || e.title : e.title;
   // 重点游戏把游戏名当标题、原文章标题退成一行出处；选题则相反。
@@ -179,18 +217,25 @@ function card(e, passing, lead, prevSrc, radar) {
   // 进池的作品按「池内分数」排（抢跑看 B站+背书、首发看口碑+日增、黑马看涨速），
   // 和证据分不是同一把尺子，所以数字要跟排序对齐，否则左边 55、顺序按 81 排，看着像 bug。
   const num = isGame && e.stage_score != null ? e.stage_score : e.total;
+  // 池内优先显示排名：分数是「证据够不够」，排名才是「今天先看哪个」。
+  // 黑马池分数天然偏低（涨速还没快照），只写分数会让人误以为作品差。
+  const rankText = ctx.rank != null ? `#${ctx.rank}` : String(Math.round(num));
 
   return `
   <article class="row ${cls}" data-id="${e.item_id}">
-    <div class="s">${Math.round(num)}</div>
+    <div class="acts">
+      <button class="act star${starred ? ' on' : ''}" data-act="star" data-id="${e.item_id}" title="${starred ? '取消标星' : '标星，待跟进'}">${starred ? '★' : '☆'}</button>
+      <button class="act hide" data-act="hide" data-id="${e.item_id}" title="忽略，本地隐藏">×</button>
+    </div>
+    <div class="s${ctx.rank != null ? ' rank' : ''}">${rankText}</div>
     <div class="b">
       <h3><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(headline)}</a></h3>
       ${cleanVerdict(e.verdict) ? `<p class="v">${esc(cleanVerdict(e.verdict))}</p>` : ''}
       <div class="m">
-        ${watchTag}${stage}
+        ${focusTag}${watchTag}${stage}
         ${e.source_name && e.source_name !== prevSrc ? `<span class="src">${esc(e.source_name)}${tierBadge}</span>` : ''}
         <span>${e.published_at ? relTime(e.published_at) : e.rank ? `榜 #${e.rank}` : '时间未知'}</span>
-        ${heat}${also}
+        ${ctx.rank != null ? `<span class="pts">${Math.round(num)} 分</span>` : ''}${heat}${also}
       </div>
       ${sub}
       ${lead && e.angle && radar === 'topic' ? `<p class="a">${esc(e.angle)}</p>` : ''}
@@ -332,11 +377,14 @@ async function renderBoard(radar) {
   }
   const focusRows = radar === 'game' ? await getGameFocus() : [];
   const focusIds = new Set(focusRows.map((r) => r.item_id));
-  const list = (state.all ? data.entries : data.entries.filter((e) => e.pass !== false))
+  let list = (state.all ? data.entries : data.entries.filter((e) => e.pass !== false))
     // 选题页：焦点里出现的事，下面不再重复一遍。
     // 重点游戏页不这么做——焦点只是「今天先看这几条」，三池仍然是完整清单，
     // 否则焦点吃掉的东西会让「抢跑 0 款」这种假空缺出现。
-    .filter((e) => radar !== 'topic' || !focusIds.has(e.item_id));
+    .filter((e) => radar !== 'topic' || !focusIds.has(e.item_id))
+    .filter((e) => !flagGet('hide', e.item_id))
+    .filter((e) => !state.starOnly || flagGet('star', e.item_id));
+
   // 上面的「今日焦点」是今天的事，下面是按天数筛的榜单——给它一个固定名字，
   // 时间窗口的开关就放在它旁边，读者不用抬头去右上角找。
   // 选题页和重点游戏页是两种判断，标题得分开说：
@@ -346,7 +394,9 @@ async function renderBoard(radar) {
       ? { t: '今日标的 · 三池', note: '每天固定名额' }
       : { t: '差异化选题池', note: '按选题价值排序 · 找蓝海' };
   const head = `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right" id="bl-right"></span><span class="bl-note">${label.note}</span></div>`;
-  const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : radar === 'game' ? gameFocusStrip(focusRows) : '';
+  // 重点游戏不再单独渲染「今日焦点」大框：它和抢跑池是同一批游戏，
+  // 上面摆一遍、下面再摆一遍，只会让人怀疑是不是两份数据。
+  const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
   const ris = radar === 'game' ? risingStrip(await getRising()) : '';
   const poolHeads = {
     upcoming: { t: '抢跑', note: '还没上线 / 只有 Demo · 去要 build' },
@@ -356,27 +406,55 @@ async function renderBoard(radar) {
   let bodyHtml;
   if (radar === 'game') {
     const byStage = { upcoming: [], launch: [], surge: [] };
-    for (const e of list) {
-      if (e.stage && byStage[e.stage]) byStage[e.stage].push(e);
-    }
-    bodyHtml = Object.keys(poolHeads)
-      .map((stage) => {
-        const rows = byStage[stage];
-        const h = poolHeads[stage];
-        const headHtml = `<div class="poolhead"><span class="ph-t">${h.t}</span><span class="ph-n">${h.note}</span><span class="ph-c">${rows.length} 款</span></div>`;
-        if (!rows.length) return `${headHtml}<div class="poolempty">今天这一池没有新标的</div>`;
-        return (
-          headHtml +
-          rows
-            .map((e, i) => card(e, true, false, i ? rows[i - 1].source_name : null, radar))
-            .join('')
-        );
-      })
+    for (const e of list) if (e.stage && byStage[e.stage]) byStage[e.stage].push(e);
+    const counts = {
+      all: byStage.upcoming.length + byStage.launch.length + byStage.surge.length,
+      upcoming: byStage.upcoming.length,
+      launch: byStage.launch.length,
+      surge: byStage.surge.length,
+    };
+    // 一屏只能看一个阶段时，胶囊比滚动条有用：点一下就知道今天哪一池有货。
+    const pills = [
+      ['all', '全部'],
+      ['upcoming', '抢跑'],
+      ['launch', '首发'],
+      ['surge', '黑马'],
+    ]
+      .map(([k, t]) => `<button class="pill${state.pool === k ? ' on' : ''}" data-pool="${k}">${t} <span class="pn">${counts[k]}</span></button>`)
       .join('');
+    const stages = state.pool === 'all' ? Object.keys(poolHeads) : [state.pool];
+    bodyHtml =
+      `<div class="pills">${pills}</div>` +
+      stages
+        .map((stage) => {
+          const rows = byStage[stage] || [];
+          const h = poolHeads[stage];
+          const headHtml = `<div class="poolhead"><span class="ph-t">${h.t}</span><span class="ph-n">${h.note}</span><span class="ph-c">${rows.length} 款</span></div>`;
+          if (!rows.length) return `${headHtml}<div class="poolempty">今天这一池没有新标的</div>`;
+          return (
+            headHtml +
+            rows
+              .map((e, i) =>
+                card(e, true, false, i ? rows[i - 1].source_name : null, radar, {
+                  focus: focusIds.has(e.item_id),
+                  rank: i + 1,
+                }),
+              )
+              .join('')
+          );
+        })
+        .join('');
   } else {
-    bodyHtml = list
-      .map((e, i) => card(e, e.pass !== false, i === 0, i ? list[i - 1].source_name : null, radar))
+    // 首屏只放 15 条：再往下就是「今天第三条以后的事」，不该让人先滚屏再思考。
+    const TOP = 15;
+    const shown = state.topicOpen ? list : list.slice(0, TOP);
+    bodyHtml = shown
+      .map((e, i) => card(e, e.pass !== false, i === 0, i ? shown[i - 1].source_name : null, radar))
       .join('');
+    const rest = list.length - shown.length;
+    if (rest > 0) {
+      bodyHtml += `<button class="expand" data-act="expand">展开剩余 ${rest} 条</button>`;
+    }
   }
 
   el.innerHTML = mk + ris + head + bodyHtml;
@@ -566,6 +644,14 @@ $('#all').addEventListener('change', (e) => {
   state.cache.clear();
   if (state.view === 'topic' || state.view === 'game') RENDER[state.view]();
 });
+$('#starOnly').addEventListener('change', (e) => {
+  state.starOnly = e.target.checked;
+  RENDER[state.view]();
+});
+$('#unhide').addEventListener('click', () => {
+  flagsClear('hide');
+  RENDER[state.view]();
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input, select, textarea')) return;
@@ -585,6 +671,34 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('click', async (e) => {
+  // 卡片右上角的两个小动作：标星 / 本地隐藏。都只动 localStorage。
+  const act = e.target.closest('[data-act]');
+  if (act) {
+    const kind = act.dataset.act;
+    if (kind === 'star' || kind === 'hide') {
+      const id = Number(act.dataset.id);
+      flagToggle(kind, id);
+      RENDER[state.view]();
+      return;
+    }
+    if (kind === 'expand') {
+      state.topicOpen = true;
+      RENDER[state.view]();
+      return;
+    }
+  }
+  // 池子胶囊：一键只看单个阶段
+  const pill = e.target.closest('[data-pool]');
+  if (pill) {
+    state.pool = pill.dataset.pool;
+    RENDER[state.view]();
+    return;
+  }
+  if (e.target.closest('[data-act="unhide"]')) {
+    flagsClear('hide');
+    RENDER[state.view]();
+    return;
+  }
   const b = e.target.closest('[data-copy]');
   if (!b) return;
   try {
