@@ -731,7 +731,8 @@ async function renderArchive() {
       days.map(async (d) => {
         try {
           const g = await getDigest(d);
-          return { date: d, md: g?.markdown ?? '' };
+          // 静态模式下拿不到某天会回退成「最新一篇」，绝不能把 12-03 的框里塞 12-01 的正文。
+          return { date: d, md: g && g.date === d ? (g.markdown ?? '') : '' };
         } catch {
           return { date: d, md: '' };
         }
