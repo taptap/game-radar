@@ -29,6 +29,7 @@ function relTime(iso) {
 }
 
 const DEFAULT_DAYS = { topic: 3, game: 14 };
+const DAY_TEXT = { 1: '近 24 小时', 3: '近 3 天', 7: '近 7 天', 14: '近 14 天' };
 const state = {
   view: 'topic', days: 3, all: false, cache: new Map(), static: false, mustknow: null,
   // 重点游戏的池子筛选（all / upcoming / launch / surge）
@@ -393,7 +394,12 @@ async function renderBoard(radar) {
     radar === 'game'
       ? { t: '今日标的 · 三池', note: '每天固定名额' }
       : { t: '差异化选题池', note: '按选题价值排序 · 找蓝海' };
-  const head = `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right" id="bl-right"></span><span class="bl-note">${label.note}</span></div>`;
+  // 时间选择器在这里重新渲染一份，而不是把工具栏里那个 #days 挪过来：
+  // 挪过来的节点活在 innerHTML 里，下一次重绘（点胶囊、标星、切 tab）就跟着没了。
+  const daysSel = `<select class="bl-days" data-days>${[1, 3, 7, 14]
+    .map((v) => `<option value="${v}"${state.days === v ? ' selected' : ''}>${DAY_TEXT[v]}</option>`)
+    .join('')}</select>`;
+  const head = `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right">${daysSel}</span><span class="bl-note">${label.note}</span></div>`;
   // 重点游戏不再单独渲染「今日焦点」大框：它和抢跑池是同一批游戏，
   // 上面摆一遍、下面再摆一遍，只会让人怀疑是不是两份数据。
   const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
@@ -459,10 +465,6 @@ async function renderBoard(radar) {
 
   el.innerHTML = mk + ris + head + bodyHtml;
 
-  // 时间窗口跟着「近期焦点」走：在榜单页放进标签行，切到存档/信源再挪回右上角。
-  const slot = document.getElementById('bl-right');
-  const sel = $('#days');
-  if (slot && sel) slot.appendChild(sel);
 }
 
 /** 极简 markdown：够渲染我们自己生成的日报就行。 */
@@ -608,11 +610,12 @@ const RENDER = { topic: () => renderBoard('topic'), game: () => renderBoard('gam
 function switchView(v) {
   if (!RENDER[v]) v = 'topic';
   state.view = v;
-  // 非榜单页把时间窗口挪回右上角（本该在 .controls 里）
-  if (v === 'archive' || v === 'sources') {
-    const box = document.querySelector('.controls');
-    const sel = document.getElementById('days');
-    if (box && sel && !box.contains(sel)) box.insertBefore(sel, box.firstChild);
+  // 榜单页自带一个时间选择器（标签行里），右上角那个就藏起来，避免出现两个。
+  const topSel = $('#days');
+  if (topSel) {
+    const onBoard = v === 'topic' || v === 'game';
+    topSel.classList.toggle('hidden', onBoard);
+    topSel.value = String(state.days);
   }
   // 两个雷达的「新鲜」标准不一样：选题按天看，重点游戏按两周看
   // （游戏从被发现到下决定要不要谈，本来就不是一天的事）
@@ -639,6 +642,17 @@ $('#days').addEventListener('change', (e) => {
   state.cache.clear();
   if (state.view === 'topic' || state.view === 'game') RENDER[state.view]();
 });
+// 榜单标签行里的时间选择器（每次重绘都是新节点，用委托）
+document.addEventListener('change', (e) => {
+  const s = e.target.closest && e.target.closest('select[data-days]');
+  if (!s) return;
+  state.days = Number(s.value);
+  state.cache.clear();
+  const top = $('#days');
+  if (top) top.value = String(state.days);
+  if (state.view === 'topic' || state.view === 'game') RENDER[state.view]();
+});
+
 $('#all').addEventListener('change', (e) => {
   state.all = e.target.checked;
   state.cache.clear();
