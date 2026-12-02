@@ -180,7 +180,9 @@ const cleanVerdict = (v) => {
 };
 
 function card(e, passing, lead, prevSrc, radar, ctx = {}) {
-  const isGame = radar === 'game';
+  // 重点游戏是封面卡片网格，和选题的横向条目不是同一种东西，分开写。
+  if (radar === 'game') return gameCard(e, ctx);
+  const isGame = false;
   const starred = flagGet('star', e.item_id);
   const hidden = flagGet('hide', e.item_id);
   // ≥80 分的选题给一条极细的深色竖线：一屏里最值得写的三五条要能被眼睛直接抓到
@@ -350,6 +352,42 @@ function risingStrip(rows) {
   </section>`;
 }
 
+function gameCard(e, ctx = {}) {
+  const starred = flagGet('star', e.item_id);
+  const hidden = flagGet('hide', e.item_id);
+  const img = cardImage(e);
+  const name = (e.games && e.games[0]) || e.title;
+  const initial = String(name || '?').trim().slice(0, 1);
+  const sum = cleanVerdict(e.verdict);
+  // 标签只用三种底色：焦点=浅青、背书/阶段=浅琥珀、其余=浅灰。
+  const tags = [];
+  if (ctx.focus) tags.push('<span class="focustag">★ 今日焦点</span>');
+  if (e.watch) tags.push('<span class="watchtag">编辑部圈过</span>');
+  if (e.stage_label && e.stage_label !== 'Steam 查不到') tags.push(`<span class="stage">${esc(e.stage_label)}</span>`);
+  if (e.source_name) tags.push(`<span class="src">${esc(e.source_name)}</span>`);
+  tags.push(`<span class="src">${e.published_at ? relTime(e.published_at) : '时间未知'}</span>`);
+  if (e.stage_score != null) tags.push(`<span class="pts">${Math.round(e.stage_score)} 分</span>`);
+
+  return `
+  <article class="gc${starred ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}">
+    <div class="gcover${img ? '' : ' nocover'}">
+      ${img ? `<img src="${esc(img)}" alt="" loading="lazy"
+          onerror="this.parentNode.classList.add('nocover');this.remove()" />` : ''}
+      <span class="gph">${esc(initial)}</span>
+      ${ctx.rank != null ? `<span class="grank">#${ctx.rank}</span>` : ''}
+      <div class="gacts">
+        <button class="act star${starred ? ' on' : ''}" data-act="star" data-id="${e.item_id}" title="${starred ? '取消标星' : '标星，待跟进'}">${starred ? '★' : '☆'}</button>
+        <button class="act hide" data-act="hide" data-id="${e.item_id}" title="忽略，本地隐藏">×</button>
+      </div>
+    </div>
+    <div class="gbody">
+      <h3><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(name)}</a></h3>
+      ${sum ? `<p class="gsum" title="${esc(sum)}">${esc(sum)}</p>` : ''}
+      <div class="gtags">${tags.join('')}</div>
+    </div>
+  </article>`;
+}
+
 async function renderBoard(radar) {
   const el = $(`#view-${radar}`);
   el.innerHTML = '<div class="empty">载入中…</div>';
@@ -439,14 +477,11 @@ async function renderBoard(radar) {
           if (!rows.length) return `${headHtml}<div class="poolempty">今天这一池没有新标的</div>`;
           return (
             headHtml +
+            `<div class="grid">` +
             rows
-              .map((e, i) =>
-                card(e, true, false, i ? rows[i - 1].source_name : null, radar, {
-                  focus: focusIds.has(e.item_id),
-                  rank: i + 1,
-                }),
-              )
-              .join('')
+              .map((e, i) => gameCard(e, { focus: focusIds.has(e.item_id), rank: i + 1 }))
+              .join('') +
+            `</div>`
           );
         })
         .join('');

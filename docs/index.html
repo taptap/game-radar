@@ -8,43 +8,43 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="site.webmanifest" />
-    <meta name="theme-color" content="#fbfaf6" />
-    <link rel="stylesheet" href="style.css?v=1796189750823" />
+    <meta name="theme-color" content="#F4F5F7" />
+    <link rel="stylesheet" href="style.css?v=1796190979563" />
   </head>
   <body>
-    <header class="top">
-      <div class="inner mastrow">
-        <h1>游戏资讯雷达</h1>
-        <p class="sub"><span id="statline"></span></p>
-      </div>
-      <div class="inner navrow">
-        <nav class="tabs" id="tabs">
-          <button data-view="topic" class="on">选题</button>
-          <button data-view="game">重点游戏</button>
-          <button data-view="archive">存档</button>
-          <button data-view="sources">信源</button>
-        </nav>
-        <div class="controls">
-          <select id="days">
+    <header class="hdr">
+      <div class="hdr-in">
+        <div class="hdr-l">
+          <span class="brand">游戏资讯雷达</span>
+          <nav class="tabs" id="tabs">
+            <button data-view="topic" class="on">选题</button>
+            <button data-view="game">重点游戏</button>
+            <button data-view="archive">存档</button>
+            <button data-view="sources">信源</button>
+          </nav>
+        </div>
+        <div class="hdr-r">
+          <span class="stamp" id="statline"></span>
+          <select id="days" class="sel">
             <option value="1">近 24 小时</option>
             <option value="3" selected>近 3 天</option>
             <option value="7">近 7 天</option>
             <option value="14">近 14 天</option>
           </select>
-          <label class="chk"><input type="checkbox" id="all" /> 含未过门槛</label>
-          <label class="chk"><input type="checkbox" id="starOnly" /> 仅看标星</label>
-          <button class="mini" id="unhide" type="button" title="把本地隐藏过的条目全部放回来">恢复已隐藏</button>
+          <label class="tg" for="all" title="连没过门槛的也一起看"><input type="checkbox" id="all" />含未过门槛</label>
+          <label class="tg" for="starOnly" title="只看我标过星的"><input type="checkbox" id="starOnly" />仅看标星</label>
+          <button class="tg" id="unhide" type="button" title="把本地隐藏过的条目全部放回来">恢复已隐藏</button>
         </div>
       </div>
     </header>
 
-    <main class="inner">
+    <main class="wrap">
       <section id="view-topic" class="view"></section>
       <section id="view-game" class="view hidden"></section>
       <section id="view-archive" class="view hidden"></section>
       <section id="view-sources" class="view hidden"></section>
     </main>
 
-    <script type="module" src="app.js?v=1796189750823"></script>
+    <script type="module" src="app.js?v=1796190979563"></script>
   </body>
 </html>
