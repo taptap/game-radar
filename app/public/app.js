@@ -451,7 +451,10 @@ async function renderBoard(radar) {
   const daysSel = `<select class="bl-days" data-days>${[1, 3, 7, 14]
     .map((v) => `<option value="${v}"${state.days === v ? ' selected' : ''}>${DAY_TEXT[v]}</option>`)
     .join('')}</select>`;
-  const head = `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right">${daysSel}</span><span class="bl-note">${label.note}</span></div>`;
+  const head =
+    radar === 'game'
+      ? ''
+      : `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right">${daysSel}</span><span class="bl-note">${label.note}</span></div>`;
   // 重点游戏不再单独渲染「今日焦点」大框：它和抢跑池是同一批游戏，
   // 上面摆一遍、下面再摆一遍，只会让人怀疑是不是两份数据。
   const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
@@ -481,8 +484,10 @@ async function renderBoard(radar) {
       .map(([k, t]) => `<button class="pill${state.pool === k ? ' on' : ''}" data-pool="${k}">${t} <span class="pn">${counts[k]}</span></button>`)
       .join('');
     const stages = state.pool === 'all' ? Object.keys(poolHeads) : [state.pool];
+    // 胶囊靠左、时间选择靠右，同一行；网格与它们共用 wrap 的左右边界，
+    // 所以这里不再包白色容器，卡片直接铺在 #F4F5F7 上。
     bodyHtml =
-      `<div class="pills">${pills}</div>` +
+      `<div class="gametool"><div class="pills">${pills}</div>${daysSel}</div>` +
       stages
         .map((stage) => {
           const rows = byStage[stage] || [];
@@ -511,8 +516,12 @@ async function renderBoard(radar) {
     }
   }
 
-  // 榜单内容装进白卡片：页面底色是浅暖灰，列表是卡片，层次靠这两层而不是边框
-  el.innerHTML = mk + ris + head + `<div class="panel">${bodyHtml}</div>`;
+  // 选题页是「一张白纸上的一条清单」，装进白卡片；重点游戏页是一堆白卡片本身，
+  // 再套一层白框就是白框套白卡，所以那边直接铺在冷灰底上。
+  el.innerHTML =
+    radar === 'game'
+      ? mk + ris + bodyHtml
+      : mk + ris + head + `<div class="panel">${bodyHtml}</div>`;
 
 }
 
