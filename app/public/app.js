@@ -463,7 +463,8 @@ async function renderBoard(radar) {
     }
   }
 
-  el.innerHTML = mk + ris + head + bodyHtml;
+  // 榜单内容装进白卡片：页面底色是浅暖灰，列表是卡片，层次靠这两层而不是边框
+  el.innerHTML = mk + ris + head + `<div class="panel">${bodyHtml}</div>`;
 
 }
 
