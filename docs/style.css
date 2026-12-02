@@ -438,11 +438,12 @@ button { font-family: inherit; }
   margin: 0 0 12px;
   font-size: 13px;
   line-height: 1.5;
-  /* 摘要锁两行高：只有一行字的卡片不会把标签行和底栏往上提，同排永远齐平 */
-  min-height: 2.8em;
+  /* 摘要锁三行高：verdict 一般 50 字上下，三行基本能说完；
+     只有一行字的卡片不会把标签行和底栏往上提，同排永远齐平 */
+  min-height: 4.5em;
   color: var(--text);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -673,4 +674,169 @@ td.num { font-family: var(--num); font-size: 12.5px; color: var(--text); }
 @media (max-width: 560px) {
   .grid { grid-template-columns: 1fr; }
   .boardlabel { flex-wrap: wrap; }
+}
+
+/* ---------- 详情抽屉 ----------
+   卡片本身是「一眼扫过」的密度，抽屉负责「这款到底什么情况」。
+   纯白、420px、右侧滑出；遮罩点一下就关，ESC 也关。 */
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(17, 24, 39, 0.32);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.mask.on { opacity: 1; pointer-events: auto; }
+
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 92vw);
+  height: 100%;
+  background: #fff;
+  border-left: 1px solid var(--line);
+  box-shadow: -10px 0 34px rgba(17, 24, 39, 0.1);
+  transform: translateX(102%);
+  transition: transform 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.drawer.on { transform: translateX(0); }
+/* 抽屉打开时锁住背后页面的滚动 */
+body.drawer-open { overflow: hidden; }
+
+.dclose {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.62);
+  color: #fff;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.dclose:hover { background: rgba(17, 24, 39, 0.82); }
+
+.dscroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.dcover {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #eef1f5;
+  overflow: hidden;
+}
+.dcover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dcover.nocover { background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%); }
+/* 有图时名字只出现在标题里，别压在封面上 */
+.dcover .dph { display: none; }
+.dcover.nocover .dph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 32px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #475569;
+  text-align: center;
+  line-height: 1.4;
+}
+.dhead { padding: 18px 20px 4px; }
+.dhead h2 {
+  margin: 0 0 10px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.dmeta { display: flex; flex-wrap: wrap; gap: 6px; }
+.dchip {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--gray-bg);
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+}
+.dchip.pool { background: var(--accent-bg-2); color: var(--accent-deep); }
+.dchip.rank { background: #111827; color: #fff; }
+
+.dsec { padding: 16px 20px 0; }
+.dsec h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+}
+.dsec p { margin: 0; font-size: 13.5px; line-height: 1.7; color: var(--text); }
+.dsec.angle p {
+  padding: 10px 14px;
+  border-left: 3px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+.dsec .dfacts {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--gray-bg);
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: #4b5563;
+}
+.dfacts ul { margin: 0; padding: 0; list-style: none; }
+.dfacts li { position: relative; padding-left: 12px; }
+.dfacts li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.72em;
+  width: 4px;
+  height: 4px;
+  border-radius: 99px;
+  background: #9ca3af;
+}
+
+.dfoot {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  background: #fff;
+}
+.dbtn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.dbtn:hover { background: #f9fafb; }
+.dbtn.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.dbtn.primary:hover { background: var(--accent-deep); }
+
+@media (max-width: 640px) {
+  .dhead { padding: 16px 16px 2px; }
+  .dsec { padding: 14px 16px 0; }
+  .dfoot { padding: 12px 16px; }
 }

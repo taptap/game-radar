@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="site.webmanifest" />
     <meta name="theme-color" content="#F4F5F7" />
-    <link rel="stylesheet" href="style.css?v=1796195475708" />
+    <link rel="stylesheet" href="style.css?v=1796196873160" />
   </head>
   <body>
     <header class="hdr">
@@ -45,6 +45,13 @@
       <section id="view-sources" class="view hidden"></section>
     </main>
 
-    <script type="module" src="app.js?v=1796195475708"></script>
+    <div class="mask" id="mask"></div>
+    <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="作品详情">
+      <button class="dclose" id="dclose" type="button" aria-label="关闭">×</button>
+      <div class="dscroll" id="dscroll"></div>
+      <div class="dfoot" id="dfoot"></div>
+    </aside>
+
+    <script type="module" src="app.js?v=1796196873160"></script>
   </body>
 </html>

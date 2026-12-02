@@ -247,6 +247,83 @@ function card(e, passing, lead, prevSrc, radar, ctx = {}) {
   </article>`;
 }
 
+/** 三池的中文名：抽屉里要有个和卡片上读得出来的标签 */
+const POOL_LABEL = { upcoming: '抢跑', launch: '首发', surge: '黑马' };
+/** item_id → 条目。抽屉按 id 回取数据，不用把整条 JSON 塞进 DOM 属性里 */
+const GAME_ENTRIES = new Map();
+
+/**
+ * 抽屉内容分四段：是什么 → 事实摘要 → 还缺什么 → 原始外部数据。
+ * 卡片只有三行摘要，这里才是「这款到底什么情况」的完整版。
+ */
+function drawerHtml(e) {
+  const img = cardImage(e);
+  const name = (e.games && e.games[0]) || e.title || '';
+  const sum = cleanVerdict(e.verdict);
+  const angle = String(e.angle || '').trim();
+  const facts = String(e.facts || '').trim();
+  const score = e.stage_score != null ? `${Math.round(e.stage_score)} 分` : '';
+  const rankTxt = e.rank != null ? `池内 #${e.rank}` : '';
+  const chips = [
+    POOL_LABEL[e.stage] ? `<span class="dchip pool">${esc(POOL_LABEL[e.stage])}池</span>` : '',
+    rankTxt ? `<span class="dchip rank">${esc(rankTxt)}</span>` : '',
+    score ? `<span class="dchip">${esc(score)}</span>` : '',
+    e.stage_label && e.stage_label !== 'Steam 查不到' ? `<span class="dchip">${esc(e.stage_label)}</span>` : '',
+  ]
+    .filter(Boolean)
+    .join('');
+  // facts 是「｜」拼起来的几段外部事实，拆成条目比一整段好读
+  const factLines = facts.split('｜').map((x) => x.trim()).filter(Boolean);
+
+  return {
+    body:
+      `<div class="dcover${img ? '' : ' nocover'}">` +
+      (img ? `<img src="${esc(img)}" alt="" onerror="this.parentNode.classList.add('nocover');this.remove()" />` : '') +
+      `<span class="dph">${esc(name)}</span></div>` +
+      `<div class="dhead"><h2>${esc(name)}</h2><div class="dmeta">${chips}</div></div>` +
+      (sum ? `<div class="dsec"><h4>事实摘要</h4><p>${esc(sum)}</p></div>` : '') +
+      (angle ? `<div class="dsec angle"><h4>待核查 / 缺失项</h4><p>${esc(angle)}</p></div>` : '') +
+      (factLines.length
+        ? `<div class="dsec"><h4>原始外部数据</h4><div class="dfacts"><ul>${factLines
+            .map((l) => `<li>${esc(l)}</li>`)
+            .join('')}</ul></div></div>`
+        : '') +
+      `<div class="dsec" style="padding-bottom:22px"></div>`,
+    foot: [
+      e.url ? `<a class="dbtn primary" href="${esc(e.url)}" target="_blank" rel="noopener">打开原文</a>` : '',
+      e.appid
+        ? `<a class="dbtn" href="https://store.steampowered.com/app/${esc(String(e.appid))}/" target="_blank" rel="noopener">Steam 商店页</a>`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(''),
+  };
+}
+
+function openDrawer(id) {
+  const e = GAME_ENTRIES.get(String(id));
+  if (!e) return;
+  const { body, foot } = drawerHtml(e);
+  $('#dscroll').innerHTML = body;
+  $('#dfoot').innerHTML = foot;
+  $('#dfoot').style.display = foot ? '' : 'none';
+  $('#dscroll').scrollTop = 0;
+  $('#mask').classList.add('on');
+  const d = $('#drawer');
+  d.classList.add('on');
+  d.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('drawer-open');
+  $('#dclose').focus({ preventScroll: true });
+}
+
+function closeDrawer() {
+  $('#mask').classList.remove('on');
+  const d = $('#drawer');
+  d.classList.remove('on');
+  d.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('drawer-open');
+}
+
 const MK_KEY = 'radar.mkOpen';
 function mkIsOpen() {
   try {
@@ -466,6 +543,8 @@ async function renderBoard(radar) {
   };
   let bodyHtml;
   if (radar === 'game') {
+    // 抽屉按 id 回取，先把这一屏的条目登记好（切池/换窗口都会重登）
+    for (const e of list) GAME_ENTRIES.set(String(e.item_id), e);
     const byStage = { upcoming: [], launch: [], surge: [] };
     for (const e of list) if (e.stage && byStage[e.stage]) byStage[e.stage].push(e);
     const counts = {
@@ -726,6 +805,10 @@ $('#unhide').addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#drawer').classList.contains('on')) {
+    closeDrawer();
+    return;
+  }
   if (e.target.matches('input, select, textarea')) return;
   const map = { 1: 'topic', 2: 'game', 3: 'archive', 4: 'sources' };
   if (map[e.key]) switchView(map[e.key]);
@@ -758,6 +841,17 @@ document.addEventListener('click', async (e) => {
       RENDER[state.view]();
       return;
     }
+  }
+  // 点卡片空白处（不是右上角 ☆/×，也不是封面和标题上的链接）→ 滑出详情抽屉
+  const gc = e.target.closest('.gc');
+  if (gc && !e.target.closest('a') && gc.dataset.id) {
+    openDrawer(gc.dataset.id);
+    return;
+  }
+  // 遮罩和关闭按钮
+  if (e.target.id === 'mask' || e.target.id === 'dclose') {
+    closeDrawer();
+    return;
   }
   // 池子胶囊：一键只看单个阶段
   const pill = e.target.closest('[data-pool]');
