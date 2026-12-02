@@ -3,7 +3,7 @@ import { prefilter, scoreItem, thresholdFor } from './score.ts';
 import { evidenceScore, parseEvidence } from './evidence.ts';
 import { BudgetExceeded, stats } from './llm.ts';
 import { hasLlm, llmConfig } from './config.ts';
-import { PRESCREEN_CUTOFF } from './prescreen.ts';
+import { PRESCREEN_CUTOFF, passesHotGate } from './prescreen.ts';
 import { factsLine, lookupGame } from './steam.ts';
 import { biliHeatFor, biliLine } from './heat.ts';
 import type { Radar } from './types.ts';
@@ -21,6 +21,9 @@ interface PendingItem {
   source_name: string;
   tier: number;
   role: string;
+  /** 预筛分数与相关性：泛热榜要按这个加严（见 prescreen.passesHotGate）。 */
+  pre_total?: number | null;
+  pre_related?: string | null;
 }
 
 export interface ScoreRunOpts {
@@ -68,9 +71,10 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
     `SELECT i.id AS sid, i.title, i.summary, i.url, i.published_at, i.fetched_at, i.heat_json,
             s.id AS src_id, s.name AS source_name, s.tier, s.role,
             -- 发现层的条目没有预筛记录，标题本身就是作品名，直接拿来当 game_name
-            COALESCE(p.game_name, CASE WHEN s.id IN ('steam_discover','bili_discover') THEN i.title END) AS game_key,
-            COALESCE(p.game_name, CASE WHEN s.id IN ('steam_discover','bili_discover') THEN i.title END) AS game_name,
-            p.game_name_alt AS game_alt
+            COALESCE(p.game_name, CASE WHEN s.id IN ('steam_discover','bili_discover','taptap-reserve','taptap-hot','taptap-pop') THEN i.title END) AS game_key,
+            COALESCE(p.game_name, CASE WHEN s.id IN ('steam_discover','bili_discover','taptap-reserve','taptap-hot','taptap-pop') THEN i.title END) AS game_name,
+            p.game_name_alt AS game_alt,
+            p.total AS pre_total, p.related AS pre_related
      FROM items i
      JOIN sources s ON s.id = i.source_id
      LEFT JOIN scores sc ON sc.item_id = i.id AND sc.radar = ?
@@ -123,6 +127,12 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
       skipped++;
       return;
     }
+    // 泛热榜（百度/B站全站）再加一道：相关性必须是游戏/二次元，且预筛 60 分以上。
+    // 这一步放在模型调用之前，省的是真金白银——近 7 天它挡掉 300 多次细评。
+    if (!passesHotGate(row.src_id, row.pre_total, row.pre_related)) {
+      skipped++;
+      return;
+    }
     try {
       // 重点游戏雷达：先查 Steam 事实（发售日/上线天数/评价数）再打分。
       // 模型看不到时间，不喂这个它就分不清「首曝」和「两年前的游戏上了个新平台」。
@@ -157,6 +167,19 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
           log(`[bili] ${row.game_name} 查询失败：${e instanceof Error ? e.message : String(e)}`);
         }
         facts = parts.filter(Boolean).join('｜') || null;
+      }
+      // 发现层的硬拦：已经上线 3 天以上、又几乎是零评价或口碑崩的，不值得花一次细评。
+      // Steam 新品列表里一大半是这种「上了没人买」的作品，连卡片都撑不起来，
+      // 让它进池只会把抢跑/首发的名额占掉。只在「有证据」时拦，缺数据的不猜。
+      if (opts.radar === 'game' && row.src_id === 'steam_discover') {
+        const ev = parseEvidence(facts);
+        const rv = ev.reviews != null ? ev.reviews : /累计评价数[：:\s]*无/.test(facts ?? '') ? 0 : null;
+        const dead =
+          ev.ageDays != null && ev.ageDays >= 3 && ((rv != null && rv < 20) || (ev.rate != null && ev.rate < 70));
+        if (dead) {
+          skipped++;
+          return;
+        }
       }
       const s = await scoreItem(
         {
@@ -485,5 +508,11 @@ function stageLabelOf(g?: { steam_appid: string | null; meta_json: string | null
  * - igf_finalists / wholesome_presents / dayofthedevs_games：策展名单（一串作品名）
  * 它们只对「重点游戏」有意义；进选题雷达的话模型只能复述简介，评出来的分没有依据。
  */
-const CLUE_ONLY_SOURCES = "'steam_discover','bili_discover','igf_finalists','wholesome_presents','dayofthedevs_games'";
+/**
+ * 「作品线索」源：标题本身就是作品名，没有正文，也不是新闻事件。
+ * 它们的价值不由文字质量决定，所以不进选题雷达、也不该被预筛的「标题够不够像新闻」卡住。
+ * TapTap 三榜加进来是因为：榜单条目只有游戏名 + 一句介绍，
+ * 预筛按新闻标准打 45 分以下，结果是「抓到了但从不产出」。
+ */
+const CLUE_ONLY_SOURCES = "'steam_discover','bili_discover','igf_finalists','wholesome_presents','dayofthedevs_games','taptap-reserve','taptap-hot','taptap-pop'";
 

@@ -54,11 +54,16 @@ function hasBacking(e: BoardEntry): boolean {
   return /策展|IGF|Wholesome|入围|获奖/i.test(e.source_name || '');
 }
 
+/**
+ * 上线天数只认 facts（打分那一刻写进速览的外部事实）。
+ *
+ * 这里踩过一次坑：以前先读 stage_label，而 stage_label 是池逻辑现算的、
+ * facts 是几天前打分时写下的——于是《Queen's Domain》用「今天上线 33 天」的状态
+ * 进了黑马池，分数却来自它「Steam 未检索到、尚未发售」的旧 facts，证据分只有 6。
+ * 数据和分数必须来自同一个时刻：facts 里没有年龄，就当它是「新出现的作品」进抢跑，
+ * 宁可让编辑部自己去要 build，也不要凭空发一个 6 分的黑马。
+ */
 function ageOf(e: BoardEntry): number | null {
-  const label = e.stage_label || '';
-  const m = /(?:上线|首发)\s*(\d+)\s*天/.exec(label);
-  if (m) return Number(m[1]);
-  if (/尚未发售/.test(label)) return null;
   const ev = parseEvidence(e.facts);
   return ev.ageDays ?? null;
 }
@@ -115,6 +120,10 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
     // 只有「国内有人在聊」还不够——热度能靠大 IP 自带，必须还有一家垂媒/策展背书，
     // 或者至少两家在说。否则大厂手游的量产预热会把这一池占满。
     if (median < 1 || !(sources >= 2 || hasBacking(e))) return null;
+    // facts 里没有发售日 ≠ 还没上线：也可能是打分时 Steam 没查到（Queen's Domain 那种），
+    // 而 games 表今天已经同步到「上线 N 天」。这种「实际已发售、只是分数过期」的作品
+    // 不该占抢跑名额——抢跑要的是真的还没上市、我们去要 build 的标的。
+    if (/(?:上线|首发)\s*\d+\s*天/.test(e.stage_label || '')) return null;
     // 但国内热度已经上百万的，是 GTA6 这种不需要我们的东西（大厂自发行/第一方独占），
     // 抢跑池要的是「还没人发现、我们有机会去谈」的作品。
     if (median >= 100) return null;
@@ -135,6 +144,10 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
   if (a >= 1 && a <= 30) {
     // 没有评价数就没法判断卖得动不动，别用 0 假装「零评价」。
     if (!reviewsKnown) return null;
+    // 首发池的底线：要么 Steam 上有 30 条以上评价（说明真有人买），
+    // 要么 B 站中位数过 2 万（说明国内已经有人在看）。
+    // 两个都没有的，就是「上了但没人发现」，塞进首发池只会占掉名额。
+    if (reviews < 30 && median < 2) return null;
     // 首发：卖得动没动看日增评价。
     const daily = reviews / Math.max(a, 1);
     const dailyNorm = logNorm(daily, 0.5, 50);
@@ -154,16 +167,44 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
     const g = e.appid ? input.growth?.get(e.appid) ?? null : null;
     const growNorm = g == null ? 0 : clamp((g - 1) / 0.5);
     // 没有快照时不能把涨速当 0 分算——那是「我们没数据」，不是「它没涨」。
-    // 缺项直接不计入分母，剩下的指标按比例撑满 100。
-    const score = poolScore([
-      { w: 50, v: growNorm, has: g != null },
-      { w: 20, v: rateNorm, has: rate != null },
-      { w: 20, v: bili, has: ev.plays != null },
-      { w: 10, v: media, has: true },
-    ]);
-    // 没有快照时靠 B 站判断「国内刚起量」：中位数要有量、条数也要够，
-    // 单看 vids 没意义（搜索只取前 5 条，容易刚好等于 5）。
-    const admitted = (g != null && g >= 1.15) || (median >= 1 && vids >= 3);
+    // 缺项直接不计入分母；涨速缺席时可用权重正好 50，严格归一回 100 分制（×2），
+    // 这样「口碑不错、国内刚起量」的黑马是 50–85 分，而不是被压成 6–27 分看着像垃圾。
+    // 有涨速：按「涨得多快」排（涨速占一半权重）。
+    // 没有涨速（快照还没攒够 7 天）：不能只看口碑和 B 站——那样 300 条评价的小品
+    // 和 1.5 万条评价的爆款会打成一样的分。改用完整画像：体量 40 / 口碑 25 / 热度 25 / 媒体 10，
+    // 严格归一回 100 分制，落在 50–85 区间，看着才像「值得跟进」而不是「这游戏很差」。
+    const volumeNorm = logNorm(reviews, 20, 20000);
+    const score =
+      g != null
+        ? poolScore(
+            [
+              { w: 50, v: growNorm, has: true },
+              { w: 20, v: rateNorm, has: rate != null },
+              { w: 20, v: bili, has: ev.plays != null },
+              { w: 10, v: media, has: true },
+            ],
+            1.6
+          )
+        : poolScore(
+            [
+              { w: 40, v: volumeNorm, has: reviewsKnown },
+              { w: 25, v: rateNorm, has: rate != null },
+              { w: 25, v: bili, has: ev.plays != null },
+              { w: 10, v: media, has: true },
+            ],
+            Number.POSITIVE_INFINITY
+          );
+    // 准入放宽（只对没有快照的冷启动）：
+    //   a) 涨速已知且确实在涨；或
+    //   b) B 站中位数 ≥1 万且 ≥3 条（国内在起量）；或
+    //   c) B 站中位数 ≥0.5 万且 ≥2 条（刚冒头）；或
+    //   d) 有一家垂媒/策展在写，且好评率 ≥85%（口碑已验证，只是没热度）。
+    // 单看 vids 没意义——搜索只取前 5 条，条数容易撞满。
+    const admitted =
+      (g != null && g >= 1.15) ||
+      (median >= 1 && vids >= 3) ||
+      (median >= 0.5 && vids >= 2) ||
+      (sources >= 1 && rate != null && rate >= 85);
     const bits = [`上线 ${a} 天`, `评价 ${reviewsKnown ? reviews : '未知'}`];
     if (g != null) bits.push(`7 天涨 ${Math.round((g - 1) * 100)}%`);
     if (vids > 0) bits.push(`B站近 14 天 ${vids} 条`);

@@ -14,8 +14,96 @@ import type { Radar } from './types.ts';
 
 const OUT = join(APP_ROOT, 'public', 'data');
 
-// 每次都换一个版本号，网页上 app.js/style.css 带 ?v=BUILD，
-// 这样浏览器不会拿着上一版脚本去读新版数据（用户看到的「页面没变」就是这个问题）。
+/** 24 小时、3 天、7 天…这些时间单位在选题里不是「标签」，是价值本身。 */
+const HOUR = 3_600_000;
+
+/**
+ * 选题的时间衰减。
+ *
+ * 编辑部早上翻选题，和「这条新闻写过没有」一样重要的是「它还新不新」：
+ * 一条 5 天前的 90 分，实际价值不如今天早上 78 分——因为读者已经刷到过了。
+ * 但库里的 total 是「这条内容值不值得做」的纯判断，不该被时间污染（重算会串），
+ * 所以衰减只发生在导出排序这一层：写一个 display_score，库里分数一动不动。
+ *
+ * 曲线（用户定的）：
+ *   ≤1 天     不扣
+ *   1–3 天    每天 −2
+ *   >3 天     先累计 −4，之后每天再 −4（4 天 = −4，5 天 = −8，6 天 = −12 …）
+ */
+function decayPenalty(publishedAt: string | null, now = Date.now()): number {
+  if (!publishedAt) return 0;
+  const t = Date.parse(publishedAt);
+  if (!Number.isFinite(t)) return 0;
+  const days = Math.max(0, (now - t) / 86_400_000);
+  if (days <= 1) return 0;
+  if (days <= 3) return (days - 1) * 2;
+  return 4 + (days - 3) * 4;
+}
+
+/** 选题榜排序分：原始分减去时间衰减，别掉到 0 以下。 */
+function displayScore(e: { total: number; published_at?: string | null }, now = Date.now()): number {
+  return Math.max(0, Math.round((Number(e.total) - decayPenalty(e.published_at ?? null, now)) * 10) / 10);
+}
+
+/** 作品名归一化：`《GTA 6》`、`GTA6`、`GTA 6` 是同一款，别让同一款屠榜。 */
+function normGame(raw: string): string {
+  return raw
+    .split(/[（(【\[]/)[0]
+    .replace(/[《》「」『』()（）【】\s·・._—-]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * 多样性限流：同一款游戏的选题最多占这么多席位。
+ *
+ * 为什么要分两段：一款热度游戏同时在吵三件事（发售日、口碑、退款），
+ * 三条都是好选题，全塞进前 15 会把别的题材挤没；
+ * 但直接删又太狠——它们确实值得做，只是不该都在第一屏。所以超额的部分顺延到后面。
+ *
+ *   整榜同游戏 ≤ MAX_ALL（5）
+ *   前 15 名同游戏 ≤ MAX_TOP（2）
+ */
+const MAX_ALL = 5;
+const MAX_TOP = 2;
+
+function diversify<T extends { games?: string[]; game_key?: string | null; title: string }>(
+  sorted: T[],
+  topN = 15
+): T[] {
+  const head: T[] = [];
+  const deferred: T[] = [];
+  const all = new Map<string, number>();
+  const top = new Map<string, number>();
+
+  for (const e of sorted) {
+    // 一条内容可能带多个别名（`GTA 6` / `侠盗猎车手6` / `Grand Theft Auto VI`），
+    // 而另一条只带其中一个。按「任意别名撞上限就算同一款」计数，
+    // 中文名和英文名才不会各算一票——《GTA 6》和《侠盗猎车手6》就是这样漏过去的。
+    const names = Array.from(
+      new Set(
+        (e.games?.length ? e.games : [e.game_key || ''])
+          .map((n) => normGame(String(n ?? '')))
+          .filter(Boolean)
+      )
+    );
+    const maxOf = (m: Map<string, number>) => (names.length ? Math.max(...names.map((n) => m.get(n) ?? 0)) : 0);
+    if (names.length && maxOf(all) >= MAX_ALL) continue;
+    const inTop = head.length < topN;
+    if (names.length && inTop && maxOf(top) >= MAX_TOP) {
+      deferred.push(e);
+      continue;
+    }
+    if (names.length) {
+      for (const n of names) {
+        all.set(n, (all.get(n) ?? 0) + 1);
+        if (inTop) top.set(n, (top.get(n) ?? 0) + 1);
+      }
+    }
+    head.push(e);
+  }
+  return [...head, ...deferred];
+}
+
 function stampAssets(): void {
   const build = String(Date.now());
   const file = join(APP_ROOT, 'public', 'index.html');
@@ -104,8 +192,15 @@ export function exportStatic(): Record<string, number> {
           }));
       } else {
         // 选题仍按五轴分 + 门槛，只是把没过门槛的一并带出来给「含未过门槛」开关用。
-        entries = all
+        // 时间衰减只写进 display_score（排序与展示都看它），库里的 total 不动。
+        // 前端卡片仍显示原始选题分——界面保持干净，排序由发布时间自己解释。
+        const now = Date.now();
+        const scored = all
           .filter((e) => e.total >= 55)
+          .map((e) => ({ ...e, display_score: displayScore(e, now) }));
+        // 先按衰减分排，再做多样性限流（同游戏前 15 名 ≤2、整榜 ≤5，超额顺延）。
+        scored.sort((a, b) => b.display_score - a.display_score || b.total - a.total);
+        entries = diversify(scored)
           .slice(0, 150)
           .map((e) => ({
             ...e,
@@ -123,7 +218,8 @@ export function exportStatic(): Record<string, number> {
             Number(b.stage_score ?? 0) - Number(a.stage_score ?? 0)
         );
       } else {
-        entries.sort((a, b) => Number(b.total) - Number(a.total));
+        // 上面已经按 display_score 排好并限流，这里不再重排——重排会把限流结果打回去。
+        entries.sort((a, b) => Number(b.display_score ?? 0) - Number(a.display_score ?? 0));
       }
       write(`${radar}-${days}.json`, { radar, days, entries });
       if (days === (radar === 'game' ? 14 : 3)) counts[radar] = entries.filter((e) => e.pass).length;

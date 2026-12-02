@@ -22,6 +22,31 @@ export const PRESCREEN_CUTOFF: Record<Radar, number> = {
   game: 45,
 };
 
+/**
+ * 泛热榜的加严门槛。
+ *
+ * 微博/抖音那种综合热榜已经停掉了，但百度和 B 站全站热门还是噪声大户：
+ * 近 7 天百度热搜过了 45 分线的有 333 条，其中 society 213 条、tech 100 条——
+ * 社会新闻和数码资讯对游戏编辑一点用没有，却要逐条跑五轴细评。
+ *
+ * 所以给这类源单独一道闸：分数要 60 以上（比通用的 45 高），
+ * 而且相关性必须落在 game / acg 里。近 7 天实测 333 条降到 29 条。
+ */
+const HOT_LIST_SOURCES = new Set(['baidu-hot', 'bilibili-ranking']);
+const HOT_LIST_CUTOFF = 60;
+const HOT_LIST_RELATED = new Set(['game', 'acg']);
+
+/** 泛热榜能不能进细评。非热榜源一律放行（门槛仍在候选 SQL 里）。 */
+export function passesHotGate(
+  sourceId: string,
+  total: number | null | undefined,
+  related: string | null | undefined
+): boolean {
+  if (!HOT_LIST_SOURCES.has(sourceId)) return true;
+  if ((total ?? 0) < HOT_LIST_CUTOFF) return false;
+  return !!related && HOT_LIST_RELATED.has(related);
+}
+
 interface Row {
   id: number;
   title: string;

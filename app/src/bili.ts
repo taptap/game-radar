@@ -294,10 +294,14 @@ export function median(nums: number[]): number {
  */
 export async function searchPlays(
   keyword: string,
-  opts: { limit?: number; days?: number } = {}
+  opts: { limit?: number; days?: number; tids?: number | null } = {}
 ): Promise<BiliHeat | null> {
-  const kw = (keyword ?? '').trim();
-  if (!kw) return null;
+  const base = (keyword ?? '').trim();
+  if (!base) return null;
+  // 短名/纯拉丁名（「仁王3」「Dusk」）在 B 站是灾难：搜出来一半是实况、一半是同名视频。
+  // 拼上「游戏」两个字把语义钉住，能显著减少跑偏的头部结果。
+  const shortName = base.length <= 4 || /^[\x00-\x7F\s]+$/.test(base);
+  const kw = shortName ? `${base} 游戏` : base;
   const limit = Math.min(Math.max(Math.trunc(opts?.limit ?? 5) || 5, 1), PAGE_SIZE);
   const days = Math.min(Math.max(Math.trunc(opts?.days ?? BILI_RECENT_DAYS) || BILI_RECENT_DAYS, 1), 30);
 
@@ -312,7 +316,16 @@ export async function searchPlays(
     const begin = now - days * 86_400;
     // order=click + 时间窗：拿「近 N 天最热的 20 条」。窗口内没内容时 B 站返回 0 条，
     // 这正是我们要的语义——没有近期讨论就是没有热度，不用老视频补位。
-    const window = { order: 'click', pubtime_begin_s: begin, pubtime_end_s: now };
+    //
+    // tids=4（游戏区）默认开：这是作品雷达的热度口径，「这游戏在国内有多少人在看」，
+    // 生活区的整活/开箱不算。选题雷达走的是 searchHot，仍是全站——那边要的正是整活。
+    const tids = opts?.tids === null ? null : (opts?.tids ?? 4);
+    const window: Record<string, string | number> = {
+      order: 'click',
+      pubtime_begin_s: begin,
+      pubtime_end_s: now,
+      ...(tids ? { tids } : {}),
+    };
 
     let res = await searchRaw(kw, cookie, mixin, window);
     // -352/-403 是 wbi 校验没过（密钥过期或被风控）：重取一次密钥，再试一次。
@@ -324,7 +337,8 @@ export async function searchPlays(
     if (!res || res.code !== 0) return null;
 
     const hits: BiliHit[] = [];
-    const anchor = keywordAnchor(kw);
+    // 相关性锚点用原名，不含补上去的「游戏」——否则会把标题里没写「游戏」的视频全过滤掉。
+    const anchor = keywordAnchor(base);
     for (const it of res.list) {
       const bvid = str(it.bvid).trim();
       if (!bvid) continue;

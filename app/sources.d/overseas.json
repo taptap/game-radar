@@ -176,6 +176,48 @@
         "enrichLimit": 15
       },
       "note": "★ 三榜合一（热销 10 / 新品 30 / 即将发售 10），数组顺序自动当 rank 热度，cc=cn&l=schinese 给 CNY 价。enrich=steamApp 会逐条补 appdetails：品类+简介写进 summary、header 图写进 image、已发售游戏的发售日写进 publishedAt、评测总数写进 heat.reviews —— 「值得引进」的核心数值就是 recommendations.total。★ appids 不支持逗号批量（实测 400），enrich 一条一次请求，15 条≈18s，别把 enrichLimit 调太大。未发售游戏 recommendations 为 null。"
+    },
+    {
+      "id": "bahamut_gnn",
+      "name": "巴哈姆特 GNN",
+      "role": "media",
+      "region": "cn",
+      "type": "rss",
+      "url": "https://gnn.gamer.com.tw/rss.xml",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "台湾游戏媒体，30 条/次，繁中，pubDate 完整。region 写 cn 是为了让 lang=zh 不触发翻译（繁中直接上板，编辑看得懂）。日系/二次元/手游/独立游戏的覆盖比大陆垂媒快半天，是「这几个小时里日台先动了什么」的主要来源。"
+    },
+    {
+      "id": "4gamer",
+      "name": "4Gamer.net",
+      "role": "overseas",
+      "region": "jp",
+      "type": "rss",
+      "url": "https://www.4gamer.net/rss/index.xml",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "日本一手游戏资讯，RSS 1.0（rdf:RDF 包 item，parseFeed 通吃），100 条/次，dc:date 是 ISO+09:00。日文标题要过 translate.ts 翻成中文（region=jp → lang=ja）。"
+    },
+    {
+      "id": "itch_discover",
+      "name": "itch.io 独立游戏",
+      "role": "platform",
+      "region": "global",
+      "type": "rss",
+      "url": "https://itch.io/games/new-and-popular.xml",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 120,
+      "headers": {},
+      "adapter": {},
+      "note": "36 条/次，标题带 [Free] [Visual Novel] [Windows] 这类标签（collector 会剥掉方括号尾巴）。是「新且热」不是「最新」，日期里有去年的老游戏，所以抓完按 30 天窗口过滤——只留能进抢跑池的极早期苗子。"
     }
   ]
 }

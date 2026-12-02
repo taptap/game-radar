@@ -201,7 +201,7 @@
       "type": "json",
       "url": "https://www.douyin.com/aweme/v1/web/hot/search/list/?device_platform=webapp&aid=6383&channel=channel_pc_web&detail_list=1&source=6",
       "tier": 1,
-      "enabled": true,
+      "enabled": false,
       "intervalMin": 30,
       "headers": {
         "Referer": "https://www.douyin.com/"
@@ -234,7 +234,7 @@
       "type": "json",
       "url": "https://weibo.com/ajax/side/hotSearch",
       "tier": 1,
-      "enabled": true,
+      "enabled": false,
       "intervalMin": 30,
       "headers": {
         "Referer": "https://weibo.com/",

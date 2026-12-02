@@ -157,7 +157,9 @@ export async function fetchSource(
   if (!res.ok) return { items: [], error: res.error ?? `HTTP ${res.status}` };
 
   const items: RawItem[] = [];
-  const lang = src.region === 'cn' ? 'zh' : 'en';
+  // region 决定语言：繁中站（巴哈姆特）按中文处理、不触发翻译；日文站要过翻译。
+  const REGION_LANG: Record<string, RawItem['lang']> = { cn: 'zh', tw: 'zh', hk: 'zh', jp: 'ja' };
+  const lang: RawItem['lang'] = REGION_LANG[src.region] ?? 'en';
 
   if (src.type === 'rss') {
     for (const it of parseFeed(res.body, src.url)) items.push({ sourceId: src.id, ...it, lang });
@@ -252,11 +254,63 @@ export async function fetchSource(
     }
   }
 
+  const polished = polishItems(src.id, items);
+
   if (res.headers.get('etag')) exec('UPDATE sources SET etag=? WHERE id=?', res.headers.get('etag'), src.id);
   if (res.headers.get('last-modified')) {
     exec('UPDATE sources SET last_modified=? WHERE id=?', res.headers.get('last-modified'), src.id);
   }
-  return { items };
+  return { items: polished };
+}
+
+/** TapTap 三个榜单：条目标题就是游戏名，没有正文，也没有发布时间。 */
+const TAPTAP_BOARDS = new Set(['taptap-reserve', 'taptap-hot', 'taptap-pop']);
+
+/** 数字写成人话：「12.3 万」「8600」。 */
+function humanNum(n: number): string {
+  return n >= 10000 ? `${(n / 10000).toFixed(1)} 万` : String(n);
+}
+
+/**
+ * 按源做条目润色。放在入库之前，因为它改的是「这条内容长什么样」。
+ *
+ * - TapTap 三榜：补 published_at（榜单没有时间戳，不补就永远进不了时间窗榜单），
+ *   并把 stat 里的预约/评价/下载数写进 summary —— 原来 summary 只有一句介绍，
+ *   预筛和细评都看不出「这个标的有多大」，所以这三榜几乎从不产出。
+ * - itch.io：标题尾巴带 [Free] [Visual Novel] [Windows] 这类标签，剥掉才能当作品名用；
+ *   另外它是「新且热」不是「最新」，留下 30 天内的，避免去年的老游戏混进抢跑池。
+ */
+function polishItems(sourceId: string, items: RawItem[]): RawItem[] {
+  if (TAPTAP_BOARDS.has(sourceId)) {
+    for (const it of items) {
+      it.publishedAt = nowIso();
+      const h = it.heat ?? {};
+      const bits: string[] = [];
+      if (h.rank) bits.push(`榜单第 ${h.rank} 名`);
+      if (h.reserve) bits.push(`预约 ${humanNum(h.reserve)}`);
+      if (h.hits) bits.push(`累计下载 ${humanNum(h.hits)}`);
+      if (h.reviews) bits.push(`评价 ${humanNum(h.reviews)}`);
+      if (h.fans) bits.push(`关注 ${humanNum(h.fans)}`);
+      const stat = bits.join('｜');
+      it.summary = [stat, it.summary ?? ''].filter(Boolean).join('｜').slice(0, 600) || null;
+    }
+    return items;
+  }
+
+  if (sourceId === 'itch_discover') {
+    // 60 天窗口（用户定的）：new-and-popular 是「新且热」的滚动表，真正的新作常在两三周前。
+    // 30 天只剩 14 条，放宽到 60 天能多给抢跑池留点苗子。
+    const cutoff = Date.now() - 60 * 86_400_000;
+    return items
+      .map((it) => ({ ...it, title: it.title.replace(/\s*\[[^\]]*\]/g, '').trim() }))
+      .filter((it) => {
+        if (!it.title) return false;
+        const t = it.publishedAt ? new Date(it.publishedAt).getTime() : NaN;
+        return Number.isNaN(t) ? true : t >= cutoff;
+      });
+  }
+
+  return items;
 }
 
 /** 入库：URL 判重 + 跨源标题指纹判重（同一件事不重复进队列）。 */

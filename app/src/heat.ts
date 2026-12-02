@@ -15,6 +15,12 @@ import { log, q } from './db.ts';
 const CACHE_HOURS = 24;
 
 /**
+ * 噪声标题：教程、二创工程文件、剪辑素材包、整合包安装教程。
+ * 这些视频的播放量属于「工具/素材」需求，不是「游戏被讨论」。
+ */
+const NOISE_TITLE = /(教程|剪辑|字幕|插件|素材|安装包|\bPR\b|\bAE\b|\bPS\b)/;
+
+/**
  * 只保留标题里真的出现这款游戏名的视频。
  * B站搜索对长尾词会分词兜底，把「央视曝光交友软件」「同名音乐视频」这类无关内容混进来，
  * 直接算总播放量会得到「17.5 万播放，最高一条为无关视频」这种自相矛盾的事实。
@@ -33,8 +39,13 @@ function relatedOnly(h: BiliHeat, name?: string): BiliHeat {
     return text.includes(tok);
   };
   const multi = tokens.length >= 2;
+  // 教程/剪辑/插件/安装包这类标题说明「有人在用这款游戏做内容」，不代表游戏本身在传播。
+  // 它们会把中位数和条数一起抬高，让一个没人讨论的游戏看起来「国内很热」。
+  // 但如果游戏名本身就含这些词（比如就叫《剪辑模拟器》），不拦——那是它自己的名字。
+  const nameIsNoisy = NOISE_TITLE.test(name);
   const top = h.top.filter((v) => {
     const t = `${v.title} ${v.author ?? ''}`;
+    if (!nameIsNoisy && NOISE_TITLE.test(v.title)) return false;
     // 多词名要求全部命中，单词名要求整词命中
     return multi ? tokens.every((tok) => hit(t, tok)) : hit(t, tokens[0]);
   });

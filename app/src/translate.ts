@@ -11,7 +11,7 @@ interface Row {
 const BATCH = 12;
 
 /**
- * 把英文条目的标题/摘要翻成中文，写回 title_zh / summary_zh。
+ * 把英文/日文条目的标题/摘要翻成中文，写回 title_zh / summary_zh。
  * 只影响展示：抓取、聚类、打分仍然用原文，避免污染指纹。
  */
 export async function translatePending(opts: { limit?: number } = {}): Promise<{
@@ -49,6 +49,7 @@ export async function translatePending(opts: { limit?: number } = {}): Promise<{
       .map((r, k) => `${k + 1}. 标题：${r.title}${r.summary ? `\n   摘要：${r.summary.slice(0, 220)}` : ''}`)
       .join('\n');
     const user = `把下面 ${slice.length} 条游戏资讯翻译成简体中文，用于中文游戏媒体编辑的选题看板。
+原标题可能是英文或日文，两种都要译。
 
 要求：
 - 标题要像中文游戏媒体报道的写法，不是直译。抓人、具体、不夸张。
@@ -62,7 +63,7 @@ ${list}
 
     try {
       const out = await chatJson<{ items: Array<{ i: number; t: string; s?: string }> }>(user, {
-        system: '你是资深游戏媒体编辑，擅长把英文游戏新闻写成中文标题。只输出 JSON。',
+        system: '你是资深游戏媒体编辑，擅长把英文、日文游戏新闻写成中文标题。只输出 JSON。',
         temperature: 0.2,
         maxTokens: 3000,
       });
