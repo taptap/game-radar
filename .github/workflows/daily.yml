@@ -106,11 +106,22 @@ jobs:
       # actions/cache 的 post-job 保存的是它自己那份 path，
       # 所以要把这一轮跑完的库拷回 staging，否则缓存里永远是上一次的旧库。
       - name: 把本轮结果放回缓存目录
+        if: always()
         run: |
           set -e
+          if [ ! -f app/data/radar.db ]; then echo "没有产出库，跳过"; exit 0; fi
           mkdir -p .cache-db
           cp app/data/radar.db .cache-db/radar.db
           ls -lh .cache-db/radar.db | awk '{print "待缓存库大小:", $5}'
+
+      # actions/cache 的自动保存会在前面任一步失败时被跳过，
+      # 那样这一轮抓到的数据就白跑了。这里显式存一份，且失败也存。
+      - name: 保存数据库缓存
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache-db/radar.db
+          key: radar-db-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: 同步静态站到 docs/
         run: |
@@ -129,4 +140,13 @@ jobs:
             exit 0
           fi
           git commit -m "日报 $(date -u '+%Y-%m-%d') UTC"
-          git push
+          # 别人（或我手动）可能已经先推过一次，直接 push 会被顶掉。
+          # 重试三次：快进合并，冲突时以本轮导出的数据为准（-X ours）。
+          for i in 1 2 3; do
+            if git push; then echo "推送成功"; exit 0; fi
+            echo "推送被拒，第 $i 次重试：先快进合并远端"
+            git pull --rebase -X ours --autostash origin main || true
+            sleep 3
+          done
+          echo "连续三次推送失败，本轮数据留在缓存库里，不阻塞下一轮"
+          exit 0
