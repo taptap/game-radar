@@ -256,14 +256,14 @@ const GAME_ENTRIES = new Map();
  * 抽屉内容分四段：是什么 → 事实摘要 → 还缺什么 → 原始外部数据。
  * 卡片只有三行摘要，这里才是「这款到底什么情况」的完整版。
  */
-function drawerHtml(e) {
+function drawerHtml(e, rank) {
   const img = cardImage(e);
   const name = (e.games && e.games[0]) || e.title || '';
   const sum = cleanVerdict(e.verdict);
   const angle = String(e.angle || '').trim();
   const facts = String(e.facts || '').trim();
   const score = e.stage_score != null ? `${Math.round(e.stage_score)} 分` : '';
-  const rankTxt = e.rank != null ? `池内 #${e.rank}` : '';
+  const rankTxt = rank != null ? `池内 #${rank}` : '';
   const chips = [
     POOL_LABEL[e.stage] ? `<span class="dchip pool">${esc(POOL_LABEL[e.stage])}池</span>` : '',
     rankTxt ? `<span class="dchip rank">${esc(rankTxt)}</span>` : '',
@@ -300,10 +300,10 @@ function drawerHtml(e) {
   };
 }
 
-function openDrawer(id) {
+function openDrawer(id, rank) {
   const e = GAME_ENTRIES.get(String(id));
   if (!e) return;
-  const { body, foot } = drawerHtml(e);
+  const { body, foot } = drawerHtml(e, rank);
   $('#dscroll').innerHTML = body;
   $('#dfoot').innerHTML = foot;
   $('#dfoot').style.display = foot ? '' : 'none';
@@ -456,7 +456,7 @@ function gameCard(e, ctx = {}) {
   const footL = [e.source_name, timeTxt].filter(Boolean).join(' · ');
 
   return `
-  <article class="gc${starred ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}">
+  <article class="gc${starred ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}"${ctx.rank != null ? ` data-rank="${ctx.rank}"` : ''}>
     <div class="gcover${img ? '' : ' nocover'}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy"
           onerror="this.parentNode.classList.add('nocover');this.remove()" />` : ''}
@@ -845,7 +845,7 @@ document.addEventListener('click', async (e) => {
   // 点卡片空白处（不是右上角 ☆/×，也不是封面和标题上的链接）→ 滑出详情抽屉
   const gc = e.target.closest('.gc');
   if (gc && !e.target.closest('a') && gc.dataset.id) {
-    openDrawer(gc.dataset.id);
+    openDrawer(gc.dataset.id, gc.dataset.rank ? Number(gc.dataset.rank) : null);
     return;
   }
   // 遮罩和关闭按钮
