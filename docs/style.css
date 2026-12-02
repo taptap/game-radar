@@ -307,3 +307,29 @@ td.num { font-family: var(--mono); font-size: 12px; color: var(--mute); }
   padding: 4px 6px;
 }
 .boardlabel .bl-note { margin-left: auto; letter-spacing: .1em; }
+
+/* 重点游戏的三池分组：抢跑 / 首发 / 黑马。
+   池标题比榜标题弱一档——它是「同一页里的分节」，不该跟页面主标题抢注意力。 */
+.poolhead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 26px 0 2px;
+  padding: 0 0 7px;
+  border-bottom: 1px solid var(--line-2);
+  font: 600 10.5px/1 var(--mono, ui-monospace, monospace);
+  letter-spacing: .16em;
+  color: var(--dim);
+}
+.poolhead .ph-t { color: var(--ink); font-size: 11.5px; }
+.poolhead .ph-n { letter-spacing: .06em; }
+.poolhead .ph-c { margin-left: auto; color: var(--dim); }
+.poolempty {
+  padding: 14px 0 2px;
+  font: 400 12.5px/1.6 var(--serif, serif);
+  color: var(--dim);
+}
+.row.game .stage {
+  font: 500 9.5px/1 var(--mono, ui-monospace, monospace);
+  letter-spacing: .08em;
+}
