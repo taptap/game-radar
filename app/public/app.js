@@ -635,7 +635,9 @@ function md(src) {
     else if (l.startsWith('# ')) out.push(`<h1>${inline(l.slice(2))}</h1>`);
     else if (l.startsWith('> ')) out.push(`<blockquote>${inline(l.slice(2))}</blockquote>`);
     else if (l === '---') out.push('<hr />');
-    else if (/^  <sub>/.test(l)) out.push(inline(l.trim()));
+    // `<sub>` 是我们自己生成的小字注脚（来源、凭什么进池），
+    // 不能让 esc() 把它转义成字面量，所以在这里脱壳后再转义内文。
+    else if (/^  <sub>/.test(l)) out.push(`<div class="dsub">${inline(l.trim().replace(/^<sub>/, '').replace(/<\/sub>$/, ''))}</div>`);
     else out.push(`<p>${inline(l)}</p>`);
   }
   if (inList) out.push('</ul>');
@@ -675,20 +677,35 @@ async function renderArchive() {
     let hn = 0;
     for (const line of String(d.markdown || '').split('\n')) {
       if (line.startsWith('## ')) {
-        cur = { title: line.slice(3).trim(), rows: [] };
+        const title = line.slice(3).trim();
+        cur = { title, rows: [], isGame: /重点游戏/.test(title) };
         blocks.push(cur);
       } else if (line.startsWith('### ')) {
         hn += 1;
-        const m = line.slice(4).match(/^(\d+)\.\s*(.*)$/);
+        const h = line.slice(4).trim();
+        const m = h.match(/^(\d+)\.\s*(.*)$/);
         if (m && cur) cur.rows.push({ n: m[1], t: m[2], id: `s${hn}` });
+        else if (cur && cur.isGame && /^(抢跑|首发|黑马)/.test(h)) cur.rows.push({ head: true, t: h.replace(/（.*$/, '').trim() });
+      } else if (/^- \*\*《/.test(line) && cur && cur.isGame) {
+        // 三池的成员是无序列表（`- **《作品》 · 池内 N 分**`），
+        // 让它们也进索引——不然存档只能跳选题，看不到当天进了哪几款。
+        hn += 1;
+        // 行样子：`- **《作品名》 · 池内 81 分** — 一句话结论`
+        const m = line.match(/^- \*\*《([^》]+)》(.*?)\*\*\s*(?:—\s*)?(.*)$/);
+        if (m) {
+          const tag = m[2].replace(/^\s*·\s*/, '').trim();
+          cur.rows.push({ n: '·', t: `${m[1]}${tag ? ` · ${tag}` : ''}${m[3] ? ` — ${m[3]}` : ''}`, id: `s${hn}` });
+        }
       }
     }
     const idx = blocks
       .filter((b) => b.rows.length)
       .map(
         (b) => `<div class="dix-sec"><h4>${esc(b.title)}</h4>${b.rows
-          .map(
-            (r) => `<a class="dix-row" href="#${r.id}"><b>${r.n}</b><span>${esc(r.t)}</span></a>`
+          .map((r) =>
+            r.head
+              ? `<div class="dix-head">${esc(r.t)}</div>`
+              : `<a class="dix-row" href="#${r.id}"><b>${r.n}</b><span>${esc(r.t)}</span></a>`
           )
           .join('')}</div>`
       )
@@ -750,8 +767,9 @@ function switchView(v) {
   // 榜单页自带一个时间选择器（标签行里），右上角那个就藏起来，避免出现两个。
   const topSel = $('#days');
   if (topSel) {
-    const onBoard = v === 'topic' || v === 'game';
-    topSel.classList.toggle('hidden', onBoard);
+    // 榜单页有自己的内联选择器；存档/信源页没有时间窗口这回事，
+    // 顶着「近 3 天」只会让人以为切了会影响存档内容。
+    topSel.classList.add('hidden');
     topSel.value = String(state.days);
   }
   // 两个雷达的「新鲜」标准不一样：选题按天看，重点游戏按两周看

@@ -303,10 +303,21 @@ export interface BoardEntry {
 }
 
 /** 精选：过了门槛的条目，按分数 + 事件热度排。 */
-export function board(radar: Radar, opts: { days?: number; limit?: number; onlyPassing?: boolean } = {}): BoardEntry[] {
+export function board(
+  radar: Radar,
+  opts: { days?: number; limit?: number; onlyPassing?: boolean; asOf?: number } = {}
+): BoardEntry[] {
   const days = opts.days ?? 3;
   const limit = opts.limit ?? 60;
   const onlyPassing = opts.onlyPassing !== false;
+  // 历史回放（`cli.ts replay-digests`）要「站在某天结束时」看榜：
+  // 窗口下界、上界、热度窗口和「作品还新鲜」的判断全部以 asOf 为准。
+  // 不传 asOf 就是现在，行为与以前完全一致（也不会多加一条上界条件）。
+  const replay = opts.asOf != null;
+  const asOf = opts.asOf ?? Date.now();
+  const asOfIso = new Date(asOf).toISOString();
+  // 回放时不能看见「那天之后才抓到的稿子」，所以补一条上界。
+  const upper = replay ? 'AND COALESCE(i.published_at, i.fetched_at) <= ?' : '';
 
   const rows = q<Omit<BoardEntry, 'games' | 'axes'> & { axes_json: string; games_json: string | null }>(
     `SELECT i.id AS item_id, sc.radar, sc.total, sc.verdict, sc.angle, sc.against,
@@ -327,6 +338,7 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
        -- 发售日在未来、或刚发售 45 天内的作品，就算稿子是一个月前的也仍然值得谈。
        AND (
          COALESCE(i.published_at, i.fetched_at) >= ?
+         ${upper}
          OR (
            ? = 'game' AND EXISTS (
              SELECT 1 FROM games g
@@ -335,7 +347,7 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
                  json_extract(g.meta_json, '$.comingSoon') = 1
                  OR (
                    json_extract(g.meta_json, '$.releaseDate') IS NOT NULL
-                   AND julianday('now') - julianday(json_extract(g.meta_json, '$.releaseDate')) BETWEEN -400 AND 45
+                   AND julianday(?) - julianday(json_extract(g.meta_json, '$.releaseDate')) BETWEEN -400 AND 45
                  )
                )
            )
@@ -348,8 +360,10 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
      LIMIT 400`,
     radar,
     radar,
-    new Date(Date.now() - days * 86_400_000).toISOString(),
+    new Date(asOf - days * 86_400_000).toISOString(),
+    ...(replay ? [asOfIso] : []),
     radar,
+    asOfIso,
     radar
   );
 
@@ -358,8 +372,9 @@ export function board(radar: Radar, opts: { days?: number; limit?: number; onlyP
     `SELECT e.id AS event_id, COUNT(DISTINCT i.source_id) AS sources,
             COUNT(DISTINCT i.source_id) AS heat
      FROM events e JOIN items i ON i.event_id = e.id
-     WHERE e.last_at >= ? GROUP BY e.id`,
-    new Date(Date.now() - 7 * 86_400_000).toISOString()
+     WHERE e.last_at >= ?${replay ? ' AND e.last_at <= ?' : ''} GROUP BY e.id`,
+    new Date(asOf - 7 * 86_400_000).toISOString(),
+    ...(replay ? [asOfIso] : [])
   )) {
     heatMap.set(r.event_id, { heat: r.heat, sources: r.sources });
   }

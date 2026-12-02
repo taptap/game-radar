@@ -146,7 +146,7 @@ export function recordTodayFromCache(): number {
  * ratio = (reviewsTo - reviewsFrom) / max(reviewsFrom, 1)，1.5 = 涨了 50%。
  * minReviews 卡的是 reviewsTo：0 → 1 条也是 +∞% 的涨幅，但它只是噪声。
  */
-export function rising(opts: { days?: number; minReviews?: number; limit?: number } = {}): Array<{
+export function rising(opts: { days?: number; minReviews?: number; limit?: number; asOfDay?: string } = {}): Array<{
   appid: number;
   name: string;
   dayFrom: string;
@@ -163,7 +163,8 @@ export function rising(opts: { days?: number; minReviews?: number; limit?: numbe
   const minReviews = Math.max(0, Math.floor(opts.minReviews ?? 10));
   const limit = Math.max(0, Math.floor(opts.limit ?? 20));
 
-  const today = localDay();
+  // 历史回放时「今天」是那一天，不是现在
+  const today = opts.asOfDay ?? localDay();
   const dayTo = q<{ day: string | null }>('SELECT MAX(day) AS day FROM snapshots WHERE day <= ?', today)[0]?.day;
   if (!dayTo) return [];
 

@@ -13,7 +13,7 @@ import { translatePending } from './translate.ts';
 import { recordTodayFromCache, rising } from './snapshots.ts';
 import { calibrate, formatCalibration, loadLabels } from './calibrate.ts';
 import { prescreenQueue } from './prescreen.ts';
-import { buildDigest } from './digest.ts';
+import { buildDigest, replayDigests } from './digest.ts';
 import { exportStatic, prune } from './export.ts';
 import { serve } from './server.ts';
 import { closeDb, exec, log, nowIso, q } from './db.ts';
@@ -201,6 +201,17 @@ async function main(): Promise<void> {
 
     case 'digest': {
       await buildDigest(flag('date'));
+      return;
+    }
+
+    case 'replay-digests': {
+      // 历史回放：不调模型、不改分数，只把已有存档按现在的规则重算一遍，
+      // 用来验收「新规则放到过去每一天会筛出什么」。
+      const n = flag('days') ? Number(flag('days')) : undefined;
+      const list = await replayDigests({ days: n });
+      for (const d of list) {
+        log(` ${d.date}：选题 ${d.topicCount} 条，三池 ${d.pools.upcoming}/${d.pools.launch}/${d.pools.surge}`);
+      }
       return;
     }
 

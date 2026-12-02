@@ -578,6 +578,21 @@ button { font-family: inherit; }
   border-radius: 4px;
 }
 
+/* 存档里的日报正文：极简 markdown 渲染出来的元素，按阅读行宽排 */
+.md { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px 26px; }
+.md h1 { font-size: 20px; margin: 0 0 14px; }
+.md h2 { font-size: 17px; margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line-soft); }
+.md h3 { font-size: 15px; margin: 20px 0 6px; }
+.md p { margin: 8px 0; line-height: 1.8; color: var(--text); }
+.md ul { margin: 0 0 12px; padding-left: 1.15em; }
+.md li { margin: 5px 0; line-height: 1.75; color: var(--text); }
+.md a { color: var(--accent); text-decoration: none; }
+.md a:hover { text-decoration: underline; }
+.md blockquote { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--accent-bg); color: var(--accent-deep); border-radius: 6px; }
+.md hr { border: 0; border-top: 1px solid var(--line-soft); margin: 22px 0; }
+.md .dsub { font-size: 12px; line-height: 1.6; color: var(--mute); margin: -2px 0 10px 1.15em; }
+.md .dsub a { color: var(--accent); }
+
 /* ── 存档 ──────────────────────────────────────────────── */
 .dbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .dchip {
@@ -592,6 +607,15 @@ button { font-family: inherit; }
 }
 .dchip:hover { border-color: #d1d5db; }
 .dchip.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+.dix-head {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: var(--mute);
+  text-transform: none;
+}
+.dix-head:first-of-type { margin-top: 2px; }
 .dix-sec { padding: 14px 20px; border-bottom: 1px solid var(--line-soft); }
 .dix-sec:last-child { border-bottom: 0; }
 .dix-sec h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--mute); letter-spacing: 0.4px; }

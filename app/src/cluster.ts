@@ -222,7 +222,7 @@ export interface HotEvent {
  * 48 小时内：每个独立来源只算一次；24 小时以前的对半折。
  * 重复抓取不涨分，一家媒体发十篇也只算一次——这是 AIHOT 的核心，照抄。
  */
-export function computeHeat(): HotEvent[] {
+export function computeHeat(asOf = Date.now()): HotEvent[] {
   const rows = q<{
     event_id: number;
     title: string;
@@ -245,21 +245,22 @@ export function computeHeat(): HotEvent[] {
      FROM events e
      JOIN items i ON i.event_id = e.id AND i.is_dup = 0
      JOIN sources s ON s.id = i.source_id
-     WHERE e.last_at >= ?
+     WHERE e.last_at >= ? AND e.last_at <= ?
        AND s.role IN ('media','community','overseas','internal')
        AND NOT EXISTS (
          SELECT 1 FROM items x JOIN prescreen px ON px.item_id = x.id AND px.radar = 'topic'
          WHERE x.event_id = e.id AND px.related = 'off'
        )
      ORDER BY ts`,
-    new Date(Date.now() - 7 * 86_400_000).toISOString()
+    new Date(asOf - 7 * 86_400_000).toISOString(),
+    new Date(asOf).toISOString()
   );
 
   const byEvent = new Map<
     number,
     HotEvent & { _seen: Set<string>; _seen6: Set<string>; _seenAll: Set<string>; _seenMedia: Set<string>; _urlTier: number }
   >();
-  const now = Date.now();
+  const now = asOf;
 
   for (const r of rows) {
     let e = byEvent.get(r.event_id);

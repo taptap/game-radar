@@ -4,9 +4,23 @@ import { computeHeat } from './cluster.ts';
 import { hasLlm } from './config.ts';
 import { chat } from './llm.ts';
 import { toZhTime } from './parsers.ts';
+import { buildPools, type PooledEntry, type PoolStage } from './pools.ts';
+import { displayScore, diversify } from './rank.ts';
+import { rising } from './snapshots.ts';
 
 function today(): string {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
+}
+
+/** 若干天后的日期（北京时区），回放时用来裁掉超出 --days 的老存档。 */
+function dayOffset(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
+}
+
+/** 某一天结束的时刻（北京 23:59:59）。历史回放都以它为「当时的现在」。 */
+function endOfDay(date: string): number {
+  const t = Date.parse(`${date}T23:59:59+08:00`);
+  return Number.isFinite(t) ? t : Date.now();
 }
 
 const AXIS_LABEL: Record<string, string> = {
@@ -26,25 +40,72 @@ function fmtAxes(axes: Array<{ key: string; score: number; why: string }>): stri
   return axes.map((a) => `${AXIS_LABEL[a.key] ?? a.key} ${a.score}`).join(' · ');
 }
 
+const POOL_SECTIONS: Array<{ key: PoolStage; label: string; note: string }> = [
+  { key: 'upcoming', label: '抢跑', note: '还没上线 / 只有 Demo' },
+  { key: 'launch', label: '首发', note: '上线 1–30 天' },
+  { key: 'surge', label: '黑马', note: '上线 31–180 天' },
+];
+
 export interface Digest {
   date: string;
   markdown: string;
   topicCount: number;
   gameCount: number;
+  pools: Record<PoolStage, number>;
 }
 
-/** 日报：两条队列各一节 + 一个热点补充。规则化生成，模型只写导读。 */
-export async function buildDigest(dateStr?: string): Promise<Digest> {
-  const date = dateStr ?? today();
-  const topic = board('topic', { days: 1, limit: 12 });
-  const game = board('game', { days: 14, limit: 12 });
-  const hot = computeHeat().slice(0, 8);
+export interface DigestOpts {
+  /** 站在哪个时刻。默认现在；历史回放传那一天 23:59:59。 */
+  asOf?: number;
+  /** 是否让模型写导读。历史回放一律 false——回放不该花钱，也不该改历史语气。 */
+  intro?: boolean;
+}
+
+/** 7 天评价数增幅（appid → ratio），按 asOf 那一天算。 */
+function growthMapAsOf(asOf: number): Map<number, number> {
+  const map = new Map<number, number>();
+  const day = new Date(asOf).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
+  for (const r of rising({ days: 7, minReviews: 1, limit: 2000, asOfDay: day })) {
+    if (r.appid && Number.isFinite(r.ratio)) map.set(Number(r.appid), Number(r.ratio));
+  }
+  return map;
+}
+
+/**
+ * 日报：选题一节（时间衰减 + 同游戏限流）+ 重点游戏三池 + 热点补充。规则化生成，模型只写导读。
+ *
+ * asOf 决定「站在哪一天看」：窗口、衰减、快照全跟着它走，
+ * 所以同一套代码既能出今天的日报，也能回放 11-30 那天筛出了什么。
+ */
+export async function buildDigestAt(
+  date: string,
+  opts: DigestOpts & { store?: boolean } = {}
+): Promise<Digest> {
+  const asOf = opts.asOf ?? Date.now();
+  const wantIntro = opts.intro !== false;
+
+  // --- 选题：一天的窗口，过门槛，按衰减分排序，再做同游戏限流 ---
+  // 这一步以前是「取前 12 条原始分」，于是 GTA6 那种一对多事件会把整屏占满；
+  // 现在与网页榜用的是同一套规则（`src/rank.ts`），网页和存档不会互相打架。
+  const topicAll = board('topic', { days: 1, limit: 200, asOf });
+  const topicRanked = topicAll
+    .map((e) => ({ ...e, display_score: displayScore(e, asOf) }))
+    .sort((a, b) => b.display_score - a.display_score || b.total - a.total);
+  const topic = diversify(topicRanked, 12).slice(0, 12);
+
+  // --- 重点游戏：三池，各取固定名额 ---
+  // 存档里不再是一张「N 条过硬门槛」的平铺榜：抢跑/首发/黑马是三种不同的判断，
+  // 混在一起排大小看不出「今天该先打哪个电话」。
+  const gameAll = board('game', { days: 14, limit: 400, onlyPassing: false, asOf });
+  const pools = buildPools(gameAll as PooledEntry[], { growth: growthMapAsOf(asOf) });
+
+  const hot = computeHeat(asOf).slice(0, 8);
 
   let intro = '';
-  if (hasLlm() && (topic.length || game.length)) {
+  if (wantIntro && hasLlm() && (topic.length || pools.all.length)) {
     try {
       intro = await chat(
-        `今天是 ${date}。下面是今天游戏资讯雷达筛出的选题候选和重点游戏候选，请写一段 80 字以内的导读，口吻像游戏媒体编辑在早会上说话，点出今天最值得注意的一两件事，不要罗列，不要用「综上所述」。\n\n选题：${topic.slice(0, 5).map((t) => t.title).join('；')}\n重点游戏：${game.slice(0, 5).map((t) => t.title).join('；')}`,
+        `今天是 ${date}。下面是今天游戏资讯雷达筛出的选题候选和重点游戏候选，请写一段 80 字以内的导读，口吻像游戏媒体编辑在早会上说话，点出今天最值得注意的一两件事，不要罗列，不要用「综上所述」。\n\n选题：${topic.slice(0, 5).map((t) => t.title).join('；')}\n重点游戏：${pools.all.slice(0, 5).map((t) => t.games?.[0] || t.title).join('；')}`,
         { system: '你是 TapTap 游戏频道的资深编辑，说话直接、有判断、不用套话。', temperature: 0.7, maxTokens: 300 }
       );
       intro = intro.trim();
@@ -63,14 +124,19 @@ export async function buildDigest(dateStr?: string): Promise<Digest> {
     L.push('');
   }
 
-  L.push(`## 一、选题雷达（${topic.length} 条过硬门槛）`);
+  L.push(`## 一、选题雷达（${topic.length} 条）`);
   L.push('');
   if (topic.length === 0) {
-    L.push('_今天没有过门槛的选题候选。要么信源产出少，要么标准偏严——去 app/src/prompts/radar-topic.md 调门槛。_');
+    L.push('_今天没有过门槛的选题候选。_');
   }
   topic.forEach((t, i) => {
+    // 衰减只在排序上生效，展示时两个数都给：原始分代表「值不值得做」，
+    // 排序分代表「今天早上还来不来得及做」。两者一致时只显示一个。
+    const raw = Number(t.total);
+    const shown = t.display_score;
+    const scoreText = shown != null && Math.abs(shown - raw) >= 0.05 ? `**${raw} 分**（排序 ${shown}）` : `**${raw} 分**`;
     L.push(`### ${i + 1}. ${t.title}`);
-    L.push(`**${t.total} 分** · ${t.source_name} · ${toZhTime(t.published_at)} · ${fmtAxes(t.axes)}`);
+    L.push(`${scoreText} · ${t.source_name} · ${toZhTime(t.published_at)} · ${fmtAxes(t.axes)}`);
     L.push('');
     L.push(`**判断**：${t.verdict}`);
     if (t.angle) L.push(`**角度**：${t.angle}`);
@@ -82,25 +148,30 @@ export async function buildDigest(dateStr?: string): Promise<Digest> {
 
   L.push(`---`);
   L.push('');
-  L.push(`## 二、重点游戏雷达（${game.length} 条过硬门槛）`);
+  L.push(`## 二、重点游戏雷达 · 三池（${pools.all.length} 条）`);
   L.push('');
-  if (game.length === 0) {
-    L.push('_没有值得跟的作品信号。_');
+  for (const sec of POOL_SECTIONS) {
+    const list = pools[sec.key];
+    L.push(`### ${sec.label} · ${list.length} 条（${sec.note}）`);
+    L.push('');
+    if (!list.length) {
+      L.push('_无_');
+      L.push('');
+      continue;
+    }
+    // 用无序列表而不是 `1. 2. 3.`：存档页的极简 markdown 只认 `- `，
+    // 有序列表会被渲染成一段段落，三条挤成一坨。
+    list.forEach((g) => {
+      const name = g.games?.length ? g.games[0] : g.game_key || g.title;
+      const score = g.stage_score != null ? `池内 ${g.stage_score} 分` : `${g.total} 分`;
+      L.push(`- **《${name}》 · ${score}** — ${g.verdict}`);
+      const sub: string[] = [];
+      if (g.pool_why) sub.push(`凭什么进池：${g.pool_why}`);
+      sub.push(g.source_name);
+      L.push(`  <sub>${sub.join(' · ')} · [原文](${g.url})</sub>`);
+    });
+    L.push('');
   }
-  game.forEach((g, i) => {
-    L.push(`### ${i + 1}. ${g.games.length ? g.games.join(' / ') : '（未识别作品）'}`);
-    L.push(`**${g.total} 分** · ${g.source_name} · ${toZhTime(g.published_at)} · ${fmtAxes(g.axes)}`);
-    L.push('');
-    L.push(`**判断**：${g.verdict}`);
-    // 外部事实（Steam 评价数/发售日、B站播放量）是这一栏最硬的证据，早会上直接用得上
-    // facts 自己开头就带「外部事实：」，日报里不用再叠一层前缀
-    if (g.facts) L.push(`**外部数据**：${g.facts.replace(/^外部事实(（[^）]*）)?：/, '')}`);
-    if (g.angle) L.push(`**下一步**：${g.angle}`);
-    if (g.against) L.push(`**风险**：${g.against}`);
-    L.push('');
-    L.push(`[原文](${g.url})`);
-    L.push('');
-  });
 
   L.push('---');
   L.push('');
@@ -113,20 +184,63 @@ export async function buildDigest(dateStr?: string): Promise<Digest> {
   L.push('');
 
   const markdown = L.join('\n');
-  const dateKey = dateStr ?? today();
+  const poolCounts = {
+    upcoming: pools.upcoming.length,
+    launch: pools.launch.length,
+    surge: pools.surge.length,
+  };
 
-  exec(
-    `INSERT INTO digests (date, kind, markdown, data_json, created_at) VALUES (?,?,?,?,?)
-     ON CONFLICT(date, kind) DO UPDATE SET markdown=excluded.markdown, data_json=excluded.data_json, created_at=excluded.created_at`,
-    dateKey,
-    'daily',
-    markdown,
-    JSON.stringify({ topicCount: topic.length, gameCount: game.length, hot }),
-    nowIso()
+  if (opts.store !== false) {
+    exec(
+      `INSERT INTO digests (date, kind, markdown, data_json, created_at) VALUES (?,?,?,?,?)
+       ON CONFLICT(date, kind) DO UPDATE SET markdown=excluded.markdown, data_json=excluded.data_json, created_at=excluded.created_at`,
+      date,
+      'daily',
+      markdown,
+      JSON.stringify({
+        topicCount: topic.length,
+        gameCount: pools.all.length,
+        pools: poolCounts,
+        hot,
+        asOf: new Date(asOf).toISOString(),
+      }),
+      nowIso()
+    );
+  }
+
+  log(
+    `日报已生成：${date}，选题 ${topic.length} 条，重点游戏 ${pools.all.length} 条` +
+      `（抢跑 ${poolCounts.upcoming} / 首发 ${poolCounts.launch} / 黑马 ${poolCounts.surge}）`
   );
+  return { date, markdown, topicCount: topic.length, gameCount: pools.all.length, pools: poolCounts };
+}
 
-  log(`日报已生成：${dateKey}，选题 ${topic.length} 条，重点游戏 ${game.length} 条`);
-  return { date: dateKey, markdown, topicCount: topic.length, gameCount: game.length };
+/** 今天的日报（cron 每次 run 的最后一步）。 */
+export async function buildDigest(dateStr?: string): Promise<Digest> {
+  return buildDigestAt(dateStr ?? today(), { intro: true });
+}
+
+/**
+ * 历史回放：把已有的每一天存档按当前规则重算一遍。
+ *
+ * 「站在那天结束」的判定：
+ *   · 条目窗口 —— 只要 `COALESCE(published_at, fetched_at) <= D 23:59:59` 的；
+ *   · 时间衰减 —— 相对 D 而不是今天；
+ *   · 涨速 —— 只认 D 及以前攒下的快照；
+ *   · 三池 —— 同样以 D 为基准（年龄仍来自 facts，不改）。
+ * 全程不调用模型（导读保留为空），只重写 `digests` 表。
+ */
+export async function replayDigests(opts: { days?: number } = {}): Promise<Digest[]> {
+  const rows = q<{ date: string }>(`SELECT DISTINCT date FROM digests WHERE kind = 'daily' ORDER BY date DESC`);
+  const floor = opts.days ? dayOffset(-Math.abs(opts.days)) : null;
+  const dates = rows.map((r) => r.date).filter((d) => !floor || d >= floor);
+  const out: Digest[] = [];
+  for (const date of dates) {
+    const d = await buildDigestAt(date, { asOf: endOfDay(date), intro: false });
+    out.push(d);
+  }
+  log(`历史回放完成：重算 ${out.length} 天存档（${dates[dates.length - 1] ?? '-'} → ${dates[0] ?? '-'}）`);
+  return out;
 }
 
 export function listDigests(limit = 30): Array<{ date: string; kind: string }> {
