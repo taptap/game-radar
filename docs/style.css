@@ -219,7 +219,6 @@ button { font-family: inherit; }
 }
 .ris-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .ris-title { font-size: 13px; font-weight: 700; }
-.ris-sub { font-size: 11px; color: var(--mute); }
 .ris-row {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) auto;
@@ -242,7 +241,6 @@ button { font-family: inherit; }
 }
 .bl-t { font-size: 14px; font-weight: 700; color: var(--ink); }
 .bl-right { display: flex; align-items: center; }
-.bl-note { margin-left: auto; font-size: 11.5px; color: var(--mute); }
 .bl-days {
   appearance: none;
   height: 28px;
@@ -307,7 +305,6 @@ button { font-family: inherit; }
 }
 .poolhead + .grid { margin-bottom: 26px; }
 .ph-t { font-size: 13px; font-weight: 700; color: var(--ink); }
-.ph-n { font-size: 11.5px; color: var(--mute); }
 .ph-c { margin-left: auto; font-family: var(--num); font-size: 11.5px; color: var(--mute); }
 .poolempty {
   margin-bottom: 26px;
@@ -382,10 +379,14 @@ button { font-family: inherit; }
   color: rgba(71, 85, 105, 0.5);
 }
 
+/* 封面整块可点：覆盖层在图片之上、角标之下、按钮之下 */
+.gcink { position: absolute; inset: 0; z-index: 1; }
 .grank {
   position: absolute;
   top: 8px;
   left: 8px;
+  z-index: 2;
+  pointer-events: none;
   padding: 2px 9px;
   font-family: var(--num);
   font-size: 11px;
@@ -394,7 +395,7 @@ button { font-family: inherit; }
   border-radius: 999px;
   backdrop-filter: blur(4px);
 }
-.gacts { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity 0.12s; }
+.gacts { position: absolute; top: 6px; right: 6px; z-index: 3; display: flex; gap: 4px; opacity: 0; transition: opacity 0.12s; }
 .gc:hover .gacts { opacity: 1; }
 .gc.starred .gacts { opacity: 1; }
 .gacts .act {
@@ -672,5 +673,4 @@ td.num { font-family: var(--num); font-size: 12.5px; color: var(--text); }
 @media (max-width: 560px) {
   .grid { grid-template-columns: 1fr; }
   .boardlabel { flex-wrap: wrap; }
-  .bl-note { margin-left: 0; flex-basis: 100%; }
 }

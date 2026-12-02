@@ -281,7 +281,7 @@ function mustKnowStrip(rows) {
     <div class="mk-grid">
       <div class="mk-left">
         <span class="mk-title">今日共识焦点</span>
-        <span class="mk-meta">${top.length} 条在说 · 防漏网</span>
+        <span class="mk-meta">${top.length} 条</span>
         <button class="mk-toggle" type="button" id="mk-toggle" aria-expanded="${open}">
           <span class="mk-chev">${open ? '收起 ▴' : '展开 ▾'}</span>
         </button>
@@ -318,7 +318,7 @@ function gameFocusStrip(rows) {
     <div class="mk-grid">
       <div class="mk-left">
         <span class="mk-title">今日焦点</span>
-        <span class="mk-meta">${rows.length} 条新动向</span>
+        <span class="mk-meta">${rows.length} 条</span>
         <button class="mk-toggle" type="button" id="mk-toggle" aria-expanded="${open}">
           <span class="mk-chev">${open ? '收起 ▴' : '展开 ▾'}</span>
         </button>
@@ -347,7 +347,7 @@ function risingStrip(rows) {
     </a>`;
   return `
   <section class="ris">
-    <div class="ris-head"><span class="ris-title">上升最快</span><span class="ris-sub">近 7 天评价数涨幅</span></div>
+    <div class="ris-head"><span class="ris-title">上升最快</span></div>
     ${rows.slice(0, 6).map(rowOf).join('')}
   </section>`;
 }
@@ -386,6 +386,7 @@ function gameCard(e, ctx = {}) {
       <span class="gph">${esc(name)}</span>
       ${!img ? '<span class="gnc">NO COVER</span>' : ''}
       ${badge ? `<span class="grank">${esc(badge)}</span>` : ''}
+      <a class="gcink" href="${esc(e.url)}" target="_blank" rel="noopener" aria-label="打开原文"></a>
       <div class="gacts">
         <button class="act star${starred ? ' on' : ''}" data-act="star" data-id="${e.item_id}" title="${starred ? '取消标星' : '标星，待跟进'}">${starred ? '★' : '☆'}</button>
         <button class="act hide" data-act="hide" data-id="${e.item_id}" title="忽略，本地隐藏">×</button>
@@ -442,8 +443,9 @@ async function renderBoard(radar) {
   // 时间窗口的开关就放在它旁边，读者不用抬头去右上角找。
   // 选题页和重点游戏页是两种判断，标题得分开说：
   //   选题＝进攻型（找蓝海，按选题价值排）；重点游戏＝防御+进攻混合（分三池）。
-  // 重点游戏页没有「标题行」这一说了（工具条自己一行），这套文案只服务选题页
-  const label = { t: '差异化选题池', note: '按选题价值排序 · 找蓝海' };
+  // 重点游戏页没有「标题行」这一说了（工具条自己一行），这套文案只服务选题页；
+  // 标题后面不再挂「按选题价值排序 · 找蓝海」这种解释性小字。
+  const label = { t: '差异化选题池' };
   // 时间选择器在这里重新渲染一份，而不是把工具栏里那个 #days 挪过来：
   // 挪过来的节点活在 innerHTML 里，下一次重绘（点胶囊、标星、切 tab）就跟着没了。
   const daysSel = `<select class="bl-days" data-days>${[1, 3, 7, 14]
@@ -452,15 +454,15 @@ async function renderBoard(radar) {
   const head =
     radar === 'game'
       ? ''
-      : `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right">${daysSel}</span><span class="bl-note">${label.note}</span></div>`;
+      : `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right">${daysSel}</span></div>`;
   // 重点游戏不再单独渲染「今日焦点」大框：它和抢跑池是同一批游戏，
   // 上面摆一遍、下面再摆一遍，只会让人怀疑是不是两份数据。
   const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
   const ris = radar === 'game' ? risingStrip(await getRising()) : '';
   const poolHeads = {
-    upcoming: { t: '抢跑', note: '还没上线 / 只有 Demo · 去要 build' },
-    launch: { t: '首发', note: '上线 30 天内 · 看首周卖得动不动' },
-    surge: { t: '黑马', note: '上线 1–6 个月 · 国内还没大规模发现' },
+    upcoming: { t: '抢跑' },
+    launch: { t: '首发' },
+    surge: { t: '黑马' },
   };
   let bodyHtml;
   if (radar === 'game') {
@@ -490,7 +492,7 @@ async function renderBoard(radar) {
         .map((stage) => {
           const rows = byStage[stage] || [];
           const h = poolHeads[stage];
-          const headHtml = `<div class="poolhead"><span class="ph-t">${h.t}</span><span class="ph-n">${h.note}</span><span class="ph-c">${rows.length} 款</span></div>`;
+          const headHtml = `<div class="poolhead"><span class="ph-t">${h.t}</span><span class="ph-c">${rows.length} 款</span></div>`;
           if (!rows.length) return `${headHtml}<div class="poolempty">今天这一池没有新标的</div>`;
           return (
             headHtml +
