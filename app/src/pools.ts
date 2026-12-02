@@ -16,7 +16,7 @@
  * 编辑扫一眼就知道今天有没有货，不用猜「为什么今天一条都没有」。
  */
 
-import { GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS } from './config.ts';
+import { GAME_HARD, GAME_POOLS, isAnnualFranchise } from './config.ts';
 import { parseEvidence } from './evidence.ts';
 import type { BoardEntry } from './pipeline.ts';
 
@@ -59,11 +59,19 @@ function ageOf(e: BoardEntry): number | null {
   const m = /(?:上线|首发)\s*(\d+)\s*天/.exec(label);
   if (m) return Number(m[1]);
   if (/尚未发售/.test(label)) return null;
-  const labelText = `${e.game_key || ''} ${e.games?.[0] || ''} ${e.title || ''}`;
-  if (GAME_BLOCK_NAMES.some((n) => labelText.includes(n))) return null;
-
   const ev = parseEvidence(e.facts);
   return ev.ageDays ?? null;
+}
+
+/**
+ * 缺项归一化：只把「这次真有数据的指标」按权重重算，回到 100 分制。
+ * 否则涨速没快照时黑马池每条都凭空少 50 分，看起来像「这游戏很差」——
+ * 其实是我们没数据。cap 1.6 是为了防止只剩一项指标时被放大成满分。
+ */
+function poolScore(parts: { w: number; v: number; has: boolean }[], cap = 1.6): number {
+  const avail = parts.filter((p) => p.has).reduce((a, p) => a + p.w, 0) || 100;
+  const sum = parts.reduce((a, p) => a + (p.has ? p.w * p.v : 0), 0);
+  return sum * Math.min(cap, 100 / avail);
 }
 
 export interface PoolInput {
@@ -77,7 +85,9 @@ export interface PoolInput {
  */
 export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | null {
   const labelText = `${e.game_key || ''} ${e.games?.[0] || ''} ${e.title || ''}`;
-  if (GAME_BLOCK_NAMES.some((n) => labelText.includes(n))) return null;
+  // 年货换皮：每年一作的体育/竞速/舞蹈授权作，不是「发掘」对象。
+  // 不按发行商拦——大厂的全新 IP 仍然要进来。
+  if (isAnnualFranchise(labelText)) return null;
 
   const ev = parseEvidence(e.facts);
   const facts = String(e.facts ?? '');
@@ -109,7 +119,10 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
     // 抢跑池要的是「还没人发现、我们有机会去谈」的作品。
     if (median >= 100) return null;
     const backing = hasBacking(e) ? 1 : media;
-    const score = 50 * bili + 50 * backing;
+    const score = poolScore([
+      { w: 50, v: bili, has: median != null },
+      { w: 50, v: backing, has: true },
+    ]);
     const bits: string[] = [];
     if (median >= 0.5) bits.push(`B站中位数 ${median} 万播放`);
     else if (vids > 0) bits.push(`B站 ${vids} 条相关`);
@@ -125,7 +138,12 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
     // 首发：卖得动没动看日增评价。
     const daily = reviews / Math.max(a, 1);
     const dailyNorm = logNorm(daily, 0.5, 50);
-    const score = 30 * rateNorm + 35 * dailyNorm + 20 * bili + 15 * media;
+    const score = poolScore([
+      { w: 30, v: rateNorm, has: rate != null },
+      { w: 35, v: dailyNorm, has: reviewsKnown },
+      { w: 20, v: bili, has: ev.plays != null },
+      { w: 15, v: media, has: true },
+    ]);
     const bits = [`首发 ${a} 天`, `评价 ${reviewsKnown ? reviews : '未知'}`];
     if (rate !== null) bits.push(`好评 ${rate}%`);
     bits.push(`日增 ${daily.toFixed(0)}`);
@@ -135,8 +153,14 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
   if (a >= 31 && a <= 180 && reviews <= GAME_HARD.surgeMaxReviews) {
     const g = e.appid ? input.growth?.get(e.appid) ?? null : null;
     const growNorm = g == null ? 0 : clamp((g - 1) / 0.5);
-    // 没有快照时，涨速项降级为 0，用 B 站与口碑补位（而不是直接不给分）。
-    const score = 50 * growNorm + 20 * rateNorm + 20 * bili + 10 * media;
+    // 没有快照时不能把涨速当 0 分算——那是「我们没数据」，不是「它没涨」。
+    // 缺项直接不计入分母，剩下的指标按比例撑满 100。
+    const score = poolScore([
+      { w: 50, v: growNorm, has: g != null },
+      { w: 20, v: rateNorm, has: rate != null },
+      { w: 20, v: bili, has: ev.plays != null },
+      { w: 10, v: media, has: true },
+    ]);
     // 没有快照时靠 B 站判断「国内刚起量」：中位数要有量、条数也要够，
     // 单看 vids 没意义（搜索只取前 5 条，容易刚好等于 5）。
     const admitted = (g != null && g >= 1.15) || (median >= 1 && vids >= 3);

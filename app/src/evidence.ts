@@ -41,8 +41,15 @@ const clamp = (v: number, lo = 0, hi = 1): number => (v < lo ? lo : v > hi ? hi 
 export function parseEvidence(facts?: string | null): Evidence {
   const t = String(facts ?? '');
   const out: Evidence = {};
+  // 「累计评价数：无（可能刚上架或无人评价）」= Steam 没公开（评价数在阈值以下），
+  // 这跟「0 条评价」不是一回事，当未知处理，别让它把体量项算成 0 分。
   const rv = t.match(/累计评价数[：:\s]*([\d,]+)/);
   if (rv) out.reviews = Number(rv[1].replace(/,/g, ''));
+  else {
+    // 退一步读好评率后面括注的评价条数：「好评率约 100%（7 条评价）」
+    const cnt = t.match(/好评率约?[^（(]*[（(]\s*([\d,]+)\s*条评价/);
+    if (cnt) out.reviews = Number(cnt[1].replace(/,/g, ''));
+  }
   const rt = t.match(/好评率(?:约)?[：:\s]*([\d.]+)\s*%/);
   if (rt) out.rate = Number(rt[1]);
   // 新口径：B站「近 N 天播放中位数」——不受单条爆款和历史老视频影响。
@@ -58,36 +65,55 @@ export function parseEvidence(facts?: string | null): Evidence {
   return out;
 }
 
-/** 证据 → 0–100 分。纯函数，便于单测与重算。 */
+/**
+ * 证据 → 0–100 分。纯函数，便于单测与重算。
+ *
+ * 关键处理：**缺失项不计入分母**。涨速要满 7 天快照才有值，在那之前如果按满分 100 算，
+ * 每条都会凭空少 15 分，黑马池看起来全是 14–27 分的「低质作品」——这是我们没数据，
+ * 不是作品差。所以只把「这次真有的指标」按权重重归一化回 100 分制。
+ * 上限 1.25 倍：防止只有一项指标时被放大成满分（那是另一种失真）。
+ */
 export function evidenceScore(ev: Evidence): number {
-  const reviews = num(ev.reviews) ?? 0;
+  const rvRaw = num(ev.reviews);
+  const reviews = rvRaw ?? 0;
   const volume = 35 * clamp((Math.log10(Math.max(reviews, 1)) - Math.log10(20)) / (Math.log10(50000) - Math.log10(20)));
 
   const rate = num(ev.rate);
   let word = 7.5; // 没有好评率数据时给中位，不奖不罚
   if (rate != null) word = rate < 70 ? 0 : rate >= 95 ? 15 : 15 * ((rate - 70) / 25);
 
-  const plays = num(ev.plays) ?? 0;
+  const playsRaw = num(ev.plays);
+  const plays = playsRaw ?? 0;
   const bili = 20 * clamp((Math.log10(plays + 0.1) - Math.log10(5)) / (Math.log10(500) - Math.log10(5)));
 
-  const src = num(ev.sources) ?? 0;
+  const srcRaw = num(ev.sources);
+  const src = srcRaw ?? 0;
   const media = (Math.min(src, 3) / 3) * 15;
 
   const g = num(ev.growth);
   const grow = g == null || g <= 1 ? 0 : 15 * clamp((g - 1) / 0.5);
 
-  const raw = volume + word + bili + media + grow;
+  const parts = [
+    { max: 35, has: rvRaw != null, v: volume },
+    { max: 15, has: rate != null, v: word },
+    { max: 20, has: playsRaw != null, v: bili },
+    { max: 15, has: srcRaw != null, v: media },
+    { max: 15, has: g != null, v: grow },
+  ];
+  const availMax = parts.filter((p) => p.has).reduce((a, p) => a + p.max, 0) || 100;
+  const sum = parts.reduce((a, p) => a + p.v, 0);
+  const scale = Math.min(1.25, Math.max(1, 100 / availMax));
+  const raw = sum * scale;
+
   // 老作品被「重新提起」不该算发现：上线一年以上压到 30，半年以上压到 45。
   const age = num(ev.ageDays);
   let capped = age == null ? raw : age > 400 ? Math.min(raw, 30) : age > 180 ? Math.min(raw, 45) : raw;
   // Steam 查不到 + 国内百万级播放：基本是老牌大作/大厂项目（GTA6 这种），
   // 不是「还没人发现的小体量作品」，不该靠热度顶到榜首。
-  const rawFacts = String((ev as unknown as { facts?: string }).facts ?? '');
   if (!num(ev.reviews) && (num(ev.plays) ?? 0) >= 100) capped = Math.min(capped, 30);
   // 已经是主流大作（评价两万以上）的，热度再高也不是「发掘」——引进窗口早就过了。
-  const rv = num(ev.reviews) ?? 0;
-  if (rv > 50000) capped = Math.min(capped, 45);
-  else if (rv > 20000) capped = Math.min(capped, 55);
+  if (reviews > 50000) capped = Math.min(capped, 45);
+  else if (reviews > 20000) capped = Math.min(capped, 55);
   return Math.round(capped);
 }
 

@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { APP_ROOT, GAME_BLOCK_NAMES } from './config.ts';
+import { APP_ROOT } from './config.ts';
 
 import { board } from './pipeline.ts';
 import { buildPools } from './pools.ts';

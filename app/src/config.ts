@@ -84,6 +84,30 @@ export const GAME_POOLS = {
 /** 三池的全局硬过滤：这几类根本不进入判断。 */
 /** 大厂/大 IP 黑名单：这些不是「引进标的」，出现在重点游戏池里只会占名额。
     可以用 GAME_BLOCK_NAMES 环境变量覆盖（逗号分隔）。 */
+/**
+ * 年货换皮（每年一作、同一套玩法换名单）——这类作品对我们没有「发掘」价值：
+ * 它不靠内容取胜，靠的是授权和渠道，也不需要我们去谈。
+ *
+ * 注意：这不是「屏蔽大厂」。大厂做出的新东西（新 IP、新玩法）照样该进池；
+ * 我们只拦「年度序号 + 体育/竞速/舞蹈授权」这一种形态。名单随时可增删。
+ */
+export const ANNUAL_FRANCHISE_PATTERNS: RegExp[] = [
+  /football manager|足球经理/i,
+  /ea sports fc|\bfifa\b/i,
+  /\bnba\s*2k/i,
+  /\bwwe\s*2k/i,
+  /\bmadden nfl/i,
+  /\bmlb the show/i,
+  /\bnhl\s*2\d/i,
+  /\bf1\s*2\d/i,
+  /just dance|舞力全开/i,
+  /pro cycling manager/i,
+];
+
+export function isAnnualFranchise(text: string): boolean {
+  return ANNUAL_FRANCHISE_PATTERNS.some((re) => re.test(text));
+}
+
 export const GAME_BLOCK_NAMES = String(
   process.env.GAME_BLOCK_NAMES ||
     'GTA,侠盗猎车手,上古卷轴,恋与深空,王者荣耀,原神,崩坏,三角洲行动,使命召唤,战地,刺客信条,生化危机,最终幻想,塞尔达,马力欧,宝可梦,光环,极限竞速,命运,使命召唤'
