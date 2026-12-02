@@ -129,6 +129,14 @@ CREATE TABLE IF NOT EXISTS digests (
   UNIQUE(date, kind)
 );
 
+CREATE TABLE IF NOT EXISTS alias_cache (
+  name    TEXT PRIMARY KEY,
+  appid   TEXT,
+  matched TEXT,
+  source  TEXT,
+  at      TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS runs (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   kind        TEXT NOT NULL,

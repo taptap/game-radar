@@ -9,7 +9,7 @@
  * B 站播放量才说明「国内有没有人在看」——两者都高是成熟标的，
  * 前者高后者低是「还没被国内看见」的首曝窗口，判断完全不同。
  */
-import { searchPlays, type BiliHeat } from './bili.ts';
+import { median, searchPlays, type BiliHeat } from './bili.ts';
 import { log, q } from './db.ts';
 
 const CACHE_HOURS = 24;
@@ -39,20 +39,32 @@ function relatedOnly(h: BiliHeat, name?: string): BiliHeat {
     return multi ? tokens.every((tok) => hit(t, tok)) : hit(t, tokens[0]);
   });
   // 只有一条相关视频不足以说明「国内有人看」，宁可当没有
-  if (top.length < 2) return { ...h, top: [], totalPlays: 0, vids: 0 };
-  if (top.length === h.top.length) return h;
-  return { ...h, top, totalPlays: top.reduce((n, v) => n + (v.plays || 0), 0), vids: top.length };
+  if (top.length < 2) return { ...h, top: [], totalPlays: 0, vids: 0, medianPlays: 0 };
+  if (top.length === h.top.length) {
+    return { ...h, top, totalPlays: top.reduce((n, v) => n + (v.plays || 0), 0), vids: top.length, medianPlays: median(top.map((v) => v.plays || 0)) };
+  }
+  return {
+    ...h,
+    top,
+    totalPlays: top.reduce((n, v) => n + (v.plays || 0), 0),
+    vids: top.length,
+    medianPlays: median(top.map((v) => v.plays || 0)),
+  };
 }
 
 export function biliLine(h: BiliHeat, name?: string): string {
   const wan = (n: number) => `${(n / 10000).toFixed(1)} 万`;
   const rel = relatedOnly(h, name);
   // 一条相关视频都没有就当作「没有这个事实」，不要输出「0 条 / 0 播放」这种占位。
-  if (!rel.top.length || rel.totalPlays <= 0) return '';
+  if (!rel.top.length || rel.vids <= 0) return '';
+  const days = rel.days ?? 14;
+  const med = rel.medianPlays ?? 0;
   const head = rel.top[0];
-  const parts = [`B站站内搜索：头部 ${rel.top.length} 条视频合计 ${wan(rel.totalPlays)}播放`];
+  // 只说「近 N 天的中位数」，不说「头部 5 条合计」——合计会被单条爆款或历史老视频带偏。
+  const parts = [`B站近 ${days} 天 ${rel.vids} 条相关视频，播放中位数 ${wan(med)}`];
   if (head) parts.push(`最高《${head.title.slice(0, 28)}》${wan(head.plays)}播放`);
-  if (rel.vids < 3) parts.push('相关视频很少，国内几乎没人拍');
+  // 「几乎没人拍」得配上确实很低的中位数，否则会出现「2 条视频、中位数 30 万」却说没人拍的矛盾
+  if (rel.vids < 3 && med < 1) parts.push('相关视频很少，国内几乎没人拍');
   return parts.join('；');
 }
 

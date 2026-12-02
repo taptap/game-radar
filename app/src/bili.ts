@@ -9,6 +9,7 @@
  * 任何一步失败都返回 null，调用方按「无数据」处理；本模块不抛异常、日志里也不打印 cookie/token。
  */
 import { createHash } from 'node:crypto';
+import { BILI_RECENT_DAYS } from './config.ts';
 
 export interface BiliHit {
   title: string;
@@ -18,9 +19,15 @@ export interface BiliHit {
 }
 
 export interface BiliHeat {
+  /** 头部 limit 条的播放量之和（文案引用用） */
   totalPlays: number;
   top: BiliHit[];
+  /** 近 days 天里对得上关键词的视频条数——「有多少人在拍」 */
   vids: number;
+  /** 时间窗天数 */
+  days: number;
+  /** 这些视频播放量的中位数——「拍的东西有没有人看」 */
+  medianPlays: number;
 }
 
 const UA =
@@ -262,15 +269,37 @@ function toNum(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** 中位数（偶数个取中间两个的均值）。空数组返回 0。 */
+export function median(nums: number[]): number {
+  if (!nums.length) return 0;
+  const a = [...nums].sort((x, y) => x - y);
+  const mid = a.length >> 1;
+  return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+}
+
 /**
- * 查一个关键词在 B 站站内的热度：前 limit 条视频的播放量之和 + 头部条目。
- * 网络失败/被风控返回 null；搜到了但没一条对得上关键词，返回 0 值对象（热度确实为零）。
+ * 查一个关键词在 B 站近 N 天的热度。
+ *
+ * 为什么只看近期：站内搜索的播放量是**历史累积**——GTA6、火焰纹章这种老牌大作，
+ * 头部视频是几年攒下来的 1700 万播放，跟「今天有没有人在讨论」毫无关系。
+ * 加上时间窗之后，「近 14 天有几条 + 这些视频播放中位数」才反映当下热度。
+ *
+ * 返回三样东西：
+ * - vids：近 N 天里对得上关键词的视频条数（有多少人在拍）
+ * - medianPlays：这些视频播放量的中位数（拍的人多不多人看）
+ * - top：播放量最高的几条（给文案引用）
+ *
+ * 网络失败/被风控返回 null；搜到了但一条都不对得上，返回 0 值对象（热度确实为零）。
  * 任何情况都不给调用方抛异常。
  */
-export async function searchPlays(keyword: string, opts: { limit?: number } = {}): Promise<BiliHeat | null> {
+export async function searchPlays(
+  keyword: string,
+  opts: { limit?: number; days?: number } = {}
+): Promise<BiliHeat | null> {
   const kw = (keyword ?? '').trim();
   if (!kw) return null;
   const limit = Math.min(Math.max(Math.trunc(opts?.limit ?? 5) || 5, 1), PAGE_SIZE);
+  const days = Math.min(Math.max(Math.trunc(opts?.days ?? BILI_RECENT_DAYS) || BILI_RECENT_DAYS, 1), 30);
 
   try {
     const cookie = await getCookie();
@@ -279,12 +308,18 @@ export async function searchPlays(keyword: string, opts: { limit?: number } = {}
     let mixin = await getMixin(cookie);
     if (!mixin) return null;
 
-    let res = await searchRaw(kw, cookie, mixin);
+    const now = Math.floor(Date.now() / 1000);
+    const begin = now - days * 86_400;
+    // order=click + 时间窗：拿「近 N 天最热的 20 条」。窗口内没内容时 B 站返回 0 条，
+    // 这正是我们要的语义——没有近期讨论就是没有热度，不用老视频补位。
+    const window = { order: 'click', pubtime_begin_s: begin, pubtime_end_s: now };
+
+    let res = await searchRaw(kw, cookie, mixin, window);
     // -352/-403 是 wbi 校验没过（密钥过期或被风控）：重取一次密钥，再试一次。
     if (res && (res.code === -352 || res.code === -403)) {
       mixin = await getMixin(cookie, true);
       if (!mixin) return null;
-      res = await searchRaw(kw, cookie, mixin);
+      res = await searchRaw(kw, cookie, mixin, window);
     }
     if (!res || res.code !== 0) return null;
 
@@ -293,6 +328,9 @@ export async function searchPlays(keyword: string, opts: { limit?: number } = {}
     for (const it of res.list) {
       const bvid = str(it.bvid).trim();
       if (!bvid) continue;
+      const pub = toNum(it.pubdate);
+      // 接口偶尔会忽略时间窗（返回老视频），这里再兜一道
+      if (pub > 0 && pub < begin) continue;
       const title = cleanText(str(it.title));
       const author = cleanText(str(it.author));
       const tag = cleanText(str(it.tag));
@@ -312,7 +350,9 @@ export async function searchPlays(keyword: string, opts: { limit?: number } = {}
     return {
       totalPlays: top.reduce((sum, h) => sum + h.plays, 0),
       top,
-      vids: hits.length, // 对得上关键词的条目数（≤20），太少说明这个词在站内没什么声量
+      vids: hits.length,
+      days,
+      medianPlays: median(hits.map((h) => h.plays)),
     };
   } catch {
     /* 任何意外都不外抛，调用方按「无数据」处理 */

@@ -65,8 +65,51 @@ export const PORT = Number(process.env.PORT || 7317);
 /** 入选门槛：一手源放宽。AIHOT 的核心机制之一，这里按雷达各存一套。 */
 export const THRESHOLDS = {
   topic: { 1: 72, 2: 66, 3: 60 },
+  // 重点游戏不再用分数门槛卡：改为三池 + 每日固定名额（见 pools.ts）。
+  // game 这组数字只保留给「历史数据/日报」兼容读，前端已按名额判定。
   game: { 1: 45, 2: 40, 3: 35 },
 } as const;
+
+/**
+ * 重点游戏三池的每日名额。固定名额而不是分数门槛：
+ * 门槛会随整体分数水位漂移（改一次权重全变），名额不会——
+ * 每天六条抢跑、八条首发、六条黑马，编辑扫一眼就知道今天有没有货。
+ */
+export const GAME_POOLS = {
+  upcomingTop: Number(process.env.GAME_UPCOMING_TOP || 6),
+  launchTop: Number(process.env.GAME_LAUNCH_TOP || 8),
+  surgeTop: Number(process.env.GAME_SURGE_TOP || 6),
+} as const;
+
+/** 三池的全局硬过滤：这几类根本不进入判断。 */
+/** 大厂/大 IP 黑名单：这些不是「引进标的」，出现在重点游戏池里只会占名额。
+    可以用 GAME_BLOCK_NAMES 环境变量覆盖（逗号分隔）。 */
+export const GAME_BLOCK_NAMES = String(
+  process.env.GAME_BLOCK_NAMES ||
+    'GTA,侠盗猎车手,上古卷轴,恋与深空,王者荣耀,原神,崩坏,三角洲行动,使命召唤,战地,刺客信条,生化危机,最终幻想,塞尔达,马力欧,宝可梦,光环,极限竞速,命运,使命召唤'
+)
+  .split(',')
+  .map((x) => x.trim())
+  .filter(Boolean);
+
+export const GAME_HARD = {
+  /** 上线超过这个天数、又没有近期异动的，不进池（老作品被重新提起不算发现）。 */
+  maxAgeDays: Number(process.env.GAME_MAX_AGE_DAYS || 180),
+  /** 评价数超过这个数：已经是主流大作，引进窗口过了。 */
+  maxReviews: Number(process.env.GAME_MAX_REVIEWS || 50000),
+  /** 黑马池的评价上限：真正「还没爆」的才有意义。 */
+  surgeMaxReviews: Number(process.env.GAME_SURGE_MAX_REVIEWS || 20000),
+  /** 好评率低于这个值直接淘汰。 */
+  minRate: Number(process.env.GAME_MIN_RATE || 70),
+  /** 评价数太少时好评率没有统计意义，不参与淘汰。 */
+  minReviewsForRate: Number(process.env.GAME_MIN_REVIEWS_FOR_RATE || 20),
+} as const;
+
+/** B站热度只看近 N 天的新视频：老牌大作的站内历史累积（GTA6 1700 万播放）不算「今天有人在讨论」。 */
+export const BILI_RECENT_DAYS = Number(process.env.BILI_RECENT_DAYS || 14);
+
+/** Steam 名字匹配兜底的模型调用上限（每次 2 次调用，超了就停，防止把预算吃光）。 */
+export const STEAM_FALLBACK_MAX = Number(process.env.STEAM_FALLBACK_MAX || 60);
 
 /** 抓取礼貌间隔（毫秒），同域名串行。 */
 export const FETCH_DELAY_MS = Number(process.env.FETCH_DELAY_MS || 1200);

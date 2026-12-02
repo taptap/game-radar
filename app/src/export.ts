@@ -1,7 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { APP_ROOT } from './config.ts';
+import { APP_ROOT, GAME_BLOCK_NAMES } from './config.ts';
+
 import { board } from './pipeline.ts';
+import { buildPools } from './pools.ts';
 import { rising } from './snapshots.ts';
 import { thresholdFor } from './score.ts';
 import { computeHeat } from './cluster.ts';
@@ -52,105 +54,23 @@ function watchAppids(): Set<string> {
  * 编辑部要的是「今天冒出来什么新标的」，而不是「历史上分最高的是谁」——
  * 后者已经由下面的榜单负责了。
  */
-export function buildGameFocus(limit = 8) {
-  const gameAll = board('game', { days: 14, limit: 400, onlyPassing: false });
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const isToday = (e: { fetched_at?: string | null }) =>
-    !!e.fetched_at && new Date(e.fetched_at).getTime() >= todayStart.getTime();
-  const fresh = gameAll.filter(isToday).sort((a, b) => b.total - a.total);
-  const freshIds = new Set(fresh.map((e) => e.item_id));
-  // 今天没有新标的时不留空块：退回最近三天抓到的，仍按时间排。
-  const recent = gameAll
-    .filter((e) => !freshIds.has(e.item_id))
-    .filter((e) => e.fetched_at && new Date(e.fetched_at).getTime() >= Date.now() - 3 * 86_400_000)
-    .sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at)) || b.total - a.total);
-  // 「今天抓到」本身不是理由。它得有个由头：还没发售（接触窗口）、刚首发、
-  // 今天不止一家在说、或者国内刚起量（B站播放）。说不上由头的，留在下面的榜单里，不占焦点位。
-  // 光有「它刚上架」不算新动向——Steam 每天新上架几百个没人知道的小透明。
-  // 必须有人真的在关注它，才配进焦点：评价数、B站讨论、或多家来源在说。
-  // 事实里能读出的「有人在关注」的三个硬信号。播放量先过掉模型自己标注的假匹配。
-  const signals = (e: (typeof gameAll)[number]): { sources: number; reviews: number; plays: number } => {
-    const facts = e.facts || '';
-    const junk = /无关|不相关|误匹配|同名|非本作|不是本作/.test(facts);
-    const rv = /累计评价数[：:]\s*(\d+)/.exec(facts);
-    const bm = /B站站内搜索：头部\s*\d+\s*条视频合计\s*([\d.]+)\s*万播放/.exec(facts);
-    return {
-      sources: e.event_sources ?? 0,
-      reviews: rv ? Number(rv[1]) : 0,
-      plays: bm && !junk ? Number(bm[1]) : 0,
-    };
-  };
-  const attention = (e: (typeof gameAll)[number]): boolean => {
-    const s = signals(e);
-    // 「有人在看」必须配「有人在玩」：几十万播放但零评价，多半是视频蹭到了别的热门内容。
-    return s.sources >= 2 || s.reviews >= 20 || (s.plays >= 20 && s.reviews > 0);
-  };
-  const reasonOf = (e: (typeof gameAll)[number]): string | null => {
-    const label = e.stage_label || '';
-    const facts = e.facts || '';
-    const junk = /无关|不相关/.test(facts);
-    const s = signals(e);
-    const ageM = /上线\s*(\d+)\s*天/.exec(label);
-    const age = ageM ? Number(ageM[1]) : null;
-    const storeOnly = e.source_name === 'Steam 商店' || e.source_name === 'B站 UP 主发现';
-    const strong = s.sources >= 2 || s.reviews >= 20 || (s.plays >= 20 && s.reviews > 0);
-    // 策展名单是「质量背书」，不是「新鲜度」——IGF 入围名单里两年前的游戏一大把。
-    // 所以它只能给「刚发售不到 90 天」的作品当由头，老游戏请走下面的常规判据。
-    const curated = /策展|IGF|Wholesome|入围|获奖/i.test(e.source_name || '')
-      && age !== null && age <= 90;
+export function buildGameFocus(limit = 4) {
+  // 「今日焦点」= 三池里今天最该先看的那几条。
+  // 以前它是另一套由头系统（今天抓到 / 几家在说 / B站播放），和榜单两套逻辑互相打架：
+  // 同一个作品可能进焦点却不进池，或者反过来。现在只留一条路径。
+  const all = board('game', { days: 14, limit: 400, onlyPassing: false });
+  const pools = buildPools(all, { growth: growthMap() }, watchAppids());
+  const picked = [...pools.upcoming, ...pools.launch, ...pools.surge].slice(0, limit);
+  return picked.map((e) => ({ ...e, why: e.pool_why, total: e.stage_score ?? e.total, pass: true }));
+}
 
-    // Steam 每天新上架几百个没人知道的小透明。只有商店页、没人评、国内也没人看，
-    // 就不该占焦点位——它留在下面的榜单里，想翻能翻到。
-    if (storeOnly && !strong) return null;
-    // 品质没有外部证据（评价/评测/实机）就不进焦点：焦点是「今天值得看一眼」，
-    // 不是「今天有个新东西上架了」。它们留在下面的榜单里。
-    if ((e.quality ?? 0) < 3) return null;
-    if (curated) return '策展名单';
-
-    if (s.sources >= 2) {
-      // 上线半年的老游戏今天被几篇文章提到，不叫「新发现」。
-      if (age !== null && age > 180) return null;
-      return `${s.sources} 家在说`;
-    }
-    // 下面这些是「时间型由头」：还得有人关注才算数
-    if (/尚未发售/.test(label)) return strong ? '未发售' : null;
-    const m = /首发\s*(\d+)\s*天/.exec(label);
-    if (m && Number(m[1]) <= 14) return strong ? `首发 ${m[1]} 天` : null;
-    // B站播放量只对小体量成立：GTA6、火焰纹章这种老牌大作，站内几百万播放是历史积累，
-    // 不是「国内刚发现它」。所以要求：有 Steam 页面，且评价数在 5000 条以内（真小体量）。
-    const small = e.appid && s.reviews > 0 && s.reviews < 5000;
-    if (s.plays >= 10 && !junk && small) return `B站 ${s.plays} 万播放`;
-    if (/定档|发售日|跳票|开测|试玩|Demo|上架|更新/i.test(e.title)) return strong ? '新动向' : null;
-    return null;
-  };
-  const withReason = [...fresh, ...recent]
-    .map((e) => ({ ...e, why: reasonOf(e) }))
-    .filter((e) => e.why)
-    .sort((a, b) => b.total - a.total); // 有由头之后，仍然按分数排——由头只决定谁进来，不决定顺序
-  // 由头不够三条时，允许补「今天首次进库」，但要明说，而不是假装它很新鲜。
-  const picked = [...withReason];
-  // 凑数只能拿「真的刚上/还没上」的来凑，不能把两年前的游戏塞回来充数——
-  // 焦点区空着，比放一条「今天首次进库」的老游戏诚实。
-  const isNewish = (e: (typeof gameAll)[number]) =>
-    /尚未发售/.test(e.stage_label || '') ||
-    (() => {
-      const m = /首发\s*(\d+)\s*天/.exec(e.stage_label || '');
-      return !!m && Number(m[1]) <= 14;
-    })();
-  for (const e of [...fresh, ...recent]) {
-    if (picked.length >= Math.min(limit, 3)) break;
-    if (picked.some((p) => p.item_id === e.item_id)) continue;
-    if ((e.quality ?? 0) < 3 || !isNewish(e)) continue;
-    const st = e.stage_label || '';
-    const nm = /首发\s*(\d+)\s*天/.exec(st);
-    picked.push({ ...e, why: /尚未发售/.test(st) ? '未发售' : nm ? `首发 ${nm[1]} 天` : '今天首次进库' });
+/** 7 天评价数增幅（appid → ratio）。没有足够快照时是空 Map。 */
+function growthMap(): Map<number, number> {
+  const map = new Map<number, number>();
+  for (const r of rising({ days: 7, minReviews: 1, limit: 2000 })) {
+    if (r.appid && Number.isFinite(r.ratio)) map.set(Number(r.appid), Number(r.ratio));
   }
-  return picked.slice(0, limit).map((e) => ({
-    ...e,
-    fresh: isToday(e) || undefined,
-    pass: e.total >= thresholdFor('game', e.tier),
-  }));
+  return map;
 }
 
 export function exportStatic(): Record<string, number> {
@@ -158,26 +78,53 @@ export function exportStatic(): Record<string, number> {
 
   const counts: Record<string, number> = {};
 
+  // 涨速：7 天评价数增幅。没有足够快照时是空 Map，池 C 会降级用 B 站补位。
+  const growth = growthMap();
+  const watch = watchAppids();
+
   for (const days of [1, 3, 7, 14]) {
     for (const radar of ['topic', 'game'] as Radar[]) {
       // 导出时把「没过门槛」的也带上，并算好 pass，让网页自己决定收不收。
       // 否则作品队列常常只有两三条，看着像坏了。
       const all = board(radar, { days, limit: 400, onlyPassing: false });
-      const watch = radar === 'game' ? watchAppids() : new Set<string>();
       const isWatch = (e: { appid?: number | null }) => !!e.appid && watch.has(String(e.appid));
-      // 编辑部圈过的标的一律保留（哪怕分数不够），其余按分数取前 150。
-      const picked = all.filter(isWatch);
-      // 作品雷达用「证据分」（见 src/evidence.ts），量纲和选题不一样：
-      // 分数普遍低、分布窄，所以保留线放到 25；选题仍是五轴分，保留线 55。
-      const floor = radar === 'game' ? 25 : 55;
-      const rest = all.filter((e) => !isWatch(e)).filter((e) => e.total >= floor).slice(0, Math.max(0, 150 - picked.length));
-      const entries = [...picked, ...rest]
-        .sort((a, b) => b.total - a.total)
-        .map((e) => ({
-          ...e,
-          watch: isWatch(e) || undefined,
-          pass: e.total >= thresholdFor(radar, e.tier),
-        }));
+
+      let entries: Array<Record<string, unknown>>;
+      if (radar === 'game') {
+        // 重点游戏不再「一张榜按分数排」：分三池，每天各取固定名额（见 src/pools.ts）。
+        const pools = buildPools(all, { growth }, watch);
+        const seen = new Set<number>();
+        entries = [...pools.all, ...pools.watch]
+          .filter((e) => (seen.has(e.item_id) ? false : (seen.add(e.item_id), true)))
+          .map((e) => ({
+            ...e,
+            watch: isWatch(e) || undefined,
+            // 进池就是「今天该看的」；watch 里的是编辑部圈过但今天不进池的，标成未过。
+            pass: !!e.stage,
+          }));
+      } else {
+        // 选题仍按五轴分 + 门槛，只是把没过门槛的一并带出来给「含未过门槛」开关用。
+        entries = all
+          .filter((e) => e.total >= 55)
+          .slice(0, 150)
+          .map((e) => ({
+            ...e,
+            pass: e.total >= thresholdFor(radar, e.tier),
+          }));
+      }
+
+      // 重点游戏按池顺序输出（抢跑 → 首发 → 黑马 → watch），这样前端不用再排一遍；
+      // 选题仍按分数。
+      if (radar === 'game') {
+        const order: Record<string, number> = { upcoming: 0, launch: 1, surge: 2 };
+        entries.sort(
+          (a, b) =>
+            (order[String(a.stage ?? '')] ?? 3) - (order[String(b.stage ?? '')] ?? 3) ||
+            Number(b.stage_score ?? 0) - Number(a.stage_score ?? 0)
+        );
+      } else {
+        entries.sort((a, b) => Number(b.total) - Number(a.total));
+      }
       write(`${radar}-${days}.json`, { radar, days, entries });
       if (days === (radar === 'game' ? 14 : 3)) counts[radar] = entries.filter((e) => e.pass).length;
     }

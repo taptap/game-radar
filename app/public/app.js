@@ -176,9 +176,13 @@ function card(e, passing, lead, prevSrc, radar) {
          onerror="this.closest('.row').classList.add('nocover');this.remove()" /></div>`
     : '';
 
+  // 进池的作品按「池内分数」排（抢跑看 B站+背书、首发看口碑+日增、黑马看涨速），
+  // 和证据分不是同一把尺子，所以数字要跟排序对齐，否则左边 55、顺序按 81 排，看着像 bug。
+  const num = isGame && e.stage_score != null ? e.stage_score : e.total;
+
   return `
   <article class="row ${cls}" data-id="${e.item_id}">
-    <div class="s">${Math.round(e.total)}</div>
+    <div class="s">${Math.round(num)}</div>
     <div class="b">
       <h3><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(headline)}</a></h3>
       ${cleanVerdict(e.verdict) ? `<p class="v">${esc(cleanVerdict(e.verdict))}</p>` : ''}
@@ -228,8 +232,8 @@ function mustKnowStrip(rows) {
   <section class="mk${open ? '' : ' mk-collapsed'}" id="mk">
     <div class="mk-grid">
       <div class="mk-left">
-        <span class="mk-title">今日焦点</span>
-        <span class="mk-meta">${top.length} 条在说</span>
+        <span class="mk-title">今日共识焦点</span>
+        <span class="mk-meta">${top.length} 条在说 · 防漏网</span>
         <button class="mk-toggle" type="button" id="mk-toggle" aria-expanded="${open}">
           <span class="mk-chev">${open ? '收起 ▴' : '展开 ▾'}</span>
         </button>
@@ -329,20 +333,53 @@ async function renderBoard(radar) {
   const focusRows = radar === 'game' ? await getGameFocus() : [];
   const focusIds = new Set(focusRows.map((r) => r.item_id));
   const list = (state.all ? data.entries : data.entries.filter((e) => e.pass !== false))
-    // 已经在「今日焦点」里露过面的，不在下面的清单里重复一遍
-    .filter((e) => !focusIds.has(e.item_id));
+    // 选题页：焦点里出现的事，下面不再重复一遍。
+    // 重点游戏页不这么做——焦点只是「今天先看这几条」，三池仍然是完整清单，
+    // 否则焦点吃掉的东西会让「抢跑 0 款」这种假空缺出现。
+    .filter((e) => radar !== 'topic' || !focusIds.has(e.item_id));
   // 上面的「今日焦点」是今天的事，下面是按天数筛的榜单——给它一个固定名字，
   // 时间窗口的开关就放在它旁边，读者不用抬头去右上角找。
-  const head = `<div class="boardlabel"><span class="bl-t">近期焦点</span><span class="bl-right" id="bl-right"></span><span class="bl-note">按分数排序</span></div>`;
+  // 选题页和重点游戏页是两种判断，标题得分开说：
+  //   选题＝进攻型（找蓝海，按选题价值排）；重点游戏＝防御+进攻混合（分三池）。
+  const label =
+    radar === 'game'
+      ? { t: '今日标的 · 三池', note: '每天固定名额' }
+      : { t: '差异化选题池', note: '按选题价值排序 · 找蓝海' };
+  const head = `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right" id="bl-right"></span><span class="bl-note">${label.note}</span></div>`;
   const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : radar === 'game' ? gameFocusStrip(focusRows) : '';
   const ris = radar === 'game' ? risingStrip(await getRising()) : '';
-  el.innerHTML =
-    mk +
-    ris +
-    head +
-    list
+  const poolHeads = {
+    upcoming: { t: '抢跑', note: '还没上线 / 只有 Demo · 去要 build' },
+    launch: { t: '首发', note: '上线 30 天内 · 看首周卖得动不动' },
+    surge: { t: '黑马', note: '上线 1–6 个月 · 国内还没大规模发现' },
+  };
+  let bodyHtml;
+  if (radar === 'game') {
+    const byStage = { upcoming: [], launch: [], surge: [] };
+    for (const e of list) {
+      if (e.stage && byStage[e.stage]) byStage[e.stage].push(e);
+    }
+    bodyHtml = Object.keys(poolHeads)
+      .map((stage) => {
+        const rows = byStage[stage];
+        const h = poolHeads[stage];
+        const headHtml = `<div class="poolhead"><span class="ph-t">${h.t}</span><span class="ph-n">${h.note}</span><span class="ph-c">${rows.length} 款</span></div>`;
+        if (!rows.length) return `${headHtml}<div class="poolempty">今天这一池没有新标的</div>`;
+        return (
+          headHtml +
+          rows
+            .map((e, i) => card(e, true, false, i ? rows[i - 1].source_name : null, radar))
+            .join('')
+        );
+      })
+      .join('');
+  } else {
+    bodyHtml = list
       .map((e, i) => card(e, e.pass !== false, i === 0, i ? list[i - 1].source_name : null, radar))
       .join('');
+  }
+
+  el.innerHTML = mk + ris + head + bodyHtml;
 
   // 时间窗口跟着「近期焦点」走：在榜单页放进标签行，切到存档/信源再挪回右上角。
   const slot = document.getElementById('bl-right');

@@ -11,6 +11,7 @@ import { scorePending, board, recordRun } from './pipeline.ts';
 import { resolveForPending, watchGames } from './steam.ts';
 import { translatePending } from './translate.ts';
 import { recordTodayFromCache, rising } from './snapshots.ts';
+import { calibrate, formatCalibration, loadLabels } from './calibrate.ts';
 import { prescreenQueue } from './prescreen.ts';
 import { buildDigest } from './digest.ts';
 import { exportStatic, prune } from './export.ts';
@@ -271,6 +272,14 @@ async function main(): Promise<void> {
       return;
     }
 
+    case 'calibrate': {
+      // 离线校准权重：给定一批「该进 / 不该进」的样本，枚举权重组合看哪种排得最准。
+      const file = flag('file') ?? 'labels.json';
+      const labels = loadLabels(file);
+      const top = calibrate(labels, Number(flag('step') ?? 0.05), Number(flag('top') ?? 3));
+      log(formatCalibration(labels, top));
+      return;
+    }
     case 'rising': {
       const rows = rising({ days: Number(flag('days') ?? 7), limit: Number(flag('limit') ?? 10) });
       if (!rows.length) {

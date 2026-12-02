@@ -45,8 +45,14 @@ export function parseEvidence(facts?: string | null): Evidence {
   if (rv) out.reviews = Number(rv[1].replace(/,/g, ''));
   const rt = t.match(/好评率(?:约)?[：:\s]*([\d.]+)\s*%/);
   if (rt) out.rate = Number(rt[1]);
-  const pl = t.match(/合计\s*([\d.]+)\s*万播放/);
-  if (pl) out.plays = Number(pl[1]);
+  // 新口径：B站「近 N 天播放中位数」——不受单条爆款和历史老视频影响。
+  // 老 facts 里是「头部 5 条合计 X 万播放」，兼容读一下，等重打分自然替换掉。
+  const md = t.match(/播放中位数\s*([\d.]+)\s*万/);
+  if (md) out.plays = Number(md[1]);
+  else {
+    const pl = t.match(/合计\s*([\d.]+)\s*万播放/);
+    if (pl) out.plays = Number(pl[1]);
+  }
   const ag = t.match(/已上线\s*(\d+)\s*天/);
   if (ag) out.ageDays = Number(ag[1]);
   return out;

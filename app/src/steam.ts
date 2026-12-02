@@ -8,6 +8,8 @@
 import { nowIso, q } from './db.ts';
 import { politeFetch } from './fetch.ts';
 import { log } from './db.ts';
+import { llmConfig, STEAM_FALLBACK_MAX } from './config.ts';
+import { chatJson } from './llm.ts';
 
 export interface SteamFacts {
   query: string;
@@ -133,8 +135,8 @@ async function searchApp(name: string): Promise<{ appid: string; name: string } 
 }
 
 /** 单次 Steam 商店搜索，原样返回前 8 条（名字核对交给调用方）。 */
-async function searchRaw(term: string): Promise<Array<{ appid: string; name: string }>> {
-  const url = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&cc=cn&l=schinese`;
+async function searchRaw(term: string, lang: 'schinese' | 'english' = 'schinese'): Promise<Array<{ appid: string; name: string }>> {
+  const url = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&cc=cn&l=${lang}`;
   const r = await politeFetch(url);
   if (!r.ok) return [];
   try {
@@ -285,6 +287,150 @@ async function searchByContext(context: string): Promise<{ appid: string; name: 
   return null;
 }
 
+// --- 名字匹配三级兜底：模型猜英文名 → 中英双语搜 → 模型单选 ---
+//
+// 为什么需要：Steam 搜索是**字面匹配**。媒体写「杀戮尖塔2」，商店里叫 Slay the Spire 2
+// 且页面没有中文名，中文搜永远 0 条；「我带过最差的一届」差一个「的」也 0 条。
+// 前两级（多候选切片、正文抽词）能捞回一部分，剩下约 2 成只能靠模型。
+
+interface AliasRow {
+  appid: string | null;
+  matched: string | null;
+  at: string | null;
+}
+
+const ALIAS_HIT_DAYS = 30;
+const ALIAS_MISS_DAYS = 7;
+
+/** 读缓存：命中返回命中项，确认过「查不到」返回 null，没缓存过返回 undefined。 */
+function readAlias(name: string): { appid: string; name: string } | null | undefined {
+  // 先按查询名找，再按「匹配到的商店名」反查：媒体常用中文名，而别名缓存里存的是
+  // 「英文名 → 中文商店名」这条映射，反查能把这份结论免费复用一次。
+  const row =
+    q<AliasRow>('SELECT appid, matched, at FROM alias_cache WHERE name = ?', name)[0] ??
+    q<AliasRow>('SELECT appid, matched, at FROM alias_cache WHERE matched = ? AND appid IS NOT NULL ORDER BY at DESC LIMIT 1', name)[0];
+  if (!row || !row.at) return undefined;
+  const days = row.appid ? ALIAS_HIT_DAYS : ALIAS_MISS_DAYS;
+  if (Date.now() - new Date(row.at).getTime() > days * 86_400_000) return undefined;
+  return row.appid ? { appid: row.appid, name: row.matched ?? name } : null;
+}
+
+function writeAlias(name: string, hit: { appid: string; name: string } | null, source: string): void {
+  try {
+    q(
+      `INSERT INTO alias_cache (name, appid, matched, source, at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(name) DO UPDATE SET appid = excluded.appid, matched = excluded.matched,
+         source = excluded.source, at = excluded.at`,
+      name,
+      hit?.appid ?? null,
+      hit?.name ?? null,
+      source,
+      nowIso()
+    );
+  } catch {
+    /* 缓存失败不影响主流程 */
+  }
+}
+
+let fallbackUsed = 0;
+
+/** 模型兜底：猜英文名 → 双语搜索 → 在候选里单选。任何失败返回 null，不抛。 */
+async function searchByModel(name: string, context?: string): Promise<{ appid: string; name: string } | null> {
+  const cfg = llmConfig();
+  if (!cfg.apiKey || fallbackUsed >= STEAM_FALLBACK_MAX) return null;
+  const snippet = (context ?? '').slice(0, 600);
+  fallbackUsed++;
+
+  let aliases: string[] = [];
+  try {
+    const guess = await chatJson<{ aliases?: unknown }>(
+      [
+        `中文游戏名：「${name}」`,
+        snippet ? `相关正文：${snippet}` : '',
+        '',
+        '任务：给出这款游戏在 Steam 上最可能使用的英文名（或官方英文别名），最多 3 个，按可能性排序。',
+        '重要：如果上面的正文里已经出现了这款游戏的拉丁字母原名或副标题，优先原样抄出来，不要自己翻译。',
+        '例：「杀戮尖塔2」→ Slay the Spire 2；「仁王3」→ Nioh 3；「绝地潜兵2」→ HELLDIVERS 2。',
+        '只输出 JSON：{"aliases":["..."]}。完全不确定就返回空数组，绝对不要编造。',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      {
+        system: '你是 Steam 商店检索助手，只输出 JSON。',
+        model: cfg.cheapModel || undefined,
+        maxTokens: 200,
+        temperature: 0.1,
+      }
+    );
+    aliases = (Array.isArray(guess?.aliases) ? guess!.aliases : [])
+      .map((x) => String(x ?? '').trim())
+      .filter((x) => x.length >= 3 && x.length <= 80)
+      .slice(0, 3);
+  } catch (e) {
+    log(`[steam] 模型猜名失败（${name}）：${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+  if (!aliases.length) {
+    writeAlias(name, null, 'model-alias');
+    return null;
+  }
+
+  // 中英双语各搜一遍，合并去重（最多 5 个候选）
+  const seen = new Map<string, string>();
+  for (const term of [...aliases, name]) {
+    for (const lang of ['schinese', 'english'] as const) {
+      if (seen.size >= 5) break;
+      const hits = await searchRaw(term, lang);
+      for (const h of hits) {
+        if (seen.size >= 5) break;
+        if (!seen.has(h.appid)) seen.set(h.appid, h.name);
+      }
+    }
+  }
+  const cands = [...seen].slice(0, 5);
+  if (!cands.length) {
+    writeAlias(name, null, 'model-alias');
+    return null;
+  }
+
+  try {
+    const pick = await chatJson<{ appid?: unknown; confidence?: unknown }>(
+      [
+        `中文游戏名：「${name}」`,
+        snippet ? `相关正文：${snippet}` : '',
+        '',
+        '下面是 Steam 商店搜索返回的候选，请判断哪个才是同一款游戏：',
+        ...cands.map(([id, n]) => `- appid=${id}｜${n}`),
+        '',
+        '只输出 JSON：{"appid":"<选中的 appid>","confidence":0到1的小数}；都不是同一款就输出 {"appid":null,"confidence":0}。',
+        'confidence 表示「确定是同一款游戏」的把握。名字太泛（如 Survivors、BEAST）而候选只是名字相似时，必须给低分。',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      {
+        system: '你是游戏名匹配助手，宁可返回 null 也不要认错。只输出 JSON。',
+        model: cfg.cheapModel || undefined,
+        maxTokens: 120,
+        temperature: 0,
+      }
+    );
+    const picked = String(pick?.appid ?? '').trim();
+    const conf = Number(pick?.confidence ?? 0);
+    // 名字越泛越容易认错：`Survivors` 被匹配到 `Bedtime Survivors`、`BEAST` 被匹配到
+    // `Bullet Beast` 都是这么来的。所以低置信度一律不采纳，宁可查不到。
+    // 名字越泛越容易认错（`Survivors`→`Bedtime Survivors`、`BEAST`→`Bullet Beast`），
+    // 所以短而泛的拉丁名要求更高置信度；正文里带出来的具体名字可以松一点。
+    const need = /^[A-Za-z0-9 '&:.-]{1,10}$/.test(name) ? 0.8 : 0.65;
+    if (process.env.STEAM_DEBUG === '1') log(`[steam] 兜底 ${name} → 选中 ${picked} conf=${conf} 门槛=${need}`);
+    const hit = Number.isFinite(conf) && conf >= need ? cands.find(([id]) => id === picked) : undefined;
+    writeAlias(name, hit ? { appid: hit[0], name: hit[1] } : null, 'model-pick');
+    return hit ? { appid: hit[0], name: hit[1] } : null;
+  } catch (e) {
+    log(`[steam] 模型确认失败（${name}）：${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
 export async function lookupGame(name: string, opts: { fresh?: boolean; context?: string } = {}): Promise<SteamFacts> {
   const cached = q<{ steam_appid: string | null; meta_json: string | null; last_at: string | null }>(
     'SELECT steam_appid, meta_json, last_at FROM games WHERE name = ?',
@@ -303,6 +449,15 @@ export async function lookupGame(name: string, opts: { fresh?: boolean; context?
   const now = new Date().toISOString();
   let hit = await searchApp(name);
   if (!hit && opts.context) hit = await searchByContext(opts.context);
+  if (!hit && !opts.fresh) {
+    // 先看别名缓存（30 天命中 / 7 天确认失败），再考虑花模型调用。
+    // fresh 是「重新推一遍」的意思，连缓存也不该信，否则改规则后验不出来。
+    const cachedAlias = readAlias(name);
+    if (cachedAlias) hit = cachedAlias;
+    else if (cachedAlias === undefined) hit = await searchByModel(name, opts.context);
+  } else if (!hit) {
+    hit = await searchByModel(name, opts.context);
+  }
   const facts: SteamFacts = hit
     ? { query: name, matched: hit.name, appid: hit.appid, ...(await appDetails(hit.appid)), fetchedAt: now }
     : { query: name, matched: null, appid: null, releaseDate: null, comingSoon: false, reviews: null, priceYuan: null, fetchedAt: now };
