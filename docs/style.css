@@ -322,27 +322,52 @@ button { font-family: inherit; }
 .gcover {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: linear-gradient(135deg, #eef0f3, #e2e5e9);
+  background: var(--line-soft);
   overflow: hidden;
+  flex: none;
 }
 .gcover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 没有封面图时不要只剩一个孤零零的首字：做成一块排版封面 */
+.gcover.nocover { background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%); }
 .gph {
   position: absolute;
   inset: 0;
   display: none;
   align-items: center;
   justify-content: center;
-  font-size: 34px;
+  padding: 18px 22px;
+  font-size: 15px;
   font-weight: 700;
-  color: #c3c8d0;
+  line-height: 1.45;
+  color: #475569;
+  text-align: center;
+  overflow: hidden;
+  display: none;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
-.gcover.nocover .gph { display: flex; }
+.gcover.nocover .gph {
+  display: -webkit-box;
+  -webkit-box-align: unset;
+  align-content: center;
+  place-content: center;
+  word-break: break-word;
+}
+.gnc {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  font-family: var(--num);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(71, 85, 105, 0.5);
+}
 
 .grank {
   position: absolute;
   top: 8px;
   left: 8px;
-  padding: 2px 8px;
+  padding: 2px 9px;
   font-family: var(--num);
   font-size: 11px;
   color: #fff;
@@ -372,7 +397,14 @@ button { font-family: inherit; }
 .gacts .act:hover { background: rgba(17, 24, 39, 0.8); }
 .gacts .act.on { color: #fbbf24; }
 
-.gbody { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gbody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 14px;
+  min-width: 0;
+}
 .gbody h3 {
   margin: 0;
   font-size: 16px;
@@ -383,7 +415,7 @@ button { font-family: inherit; }
   white-space: nowrap;
 }
 .gsum {
-  margin: 0;
+  margin: 0 0 12px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text);
@@ -392,7 +424,23 @@ button { font-family: inherit; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.gtags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+/* 标签最多两个，绝不换行——换行会把同排卡片的底栏顶得高低不齐 */
+.gtags { display: flex; flex-wrap: nowrap; gap: 6px; overflow: hidden; }
+.gtags > span { flex: none; }
+
+/* 卡片底栏：贴底对齐，同排卡片因此高度一致 */
+.gfoot {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
+  color: var(--mute);
+}
+.gf-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-r { margin-left: auto; font-family: var(--num); font-size: 12px; color: var(--text); white-space: nowrap; }
 
 /* ── 悬停出现的小操作（选题行） ────────────────────────── */
 .acts {

@@ -357,24 +357,35 @@ function gameCard(e, ctx = {}) {
   const hidden = flagGet('hide', e.item_id);
   const img = cardImage(e);
   const name = (e.games && e.games[0]) || e.title;
-  const initial = String(name || '?').trim().slice(0, 1);
   const sum = cleanVerdict(e.verdict);
-  // 标签只用三种底色：焦点=浅青、背书/阶段=浅琥珀、其余=浅灰。
+  const scoreTxt = e.stage_score != null ? `${Math.round(e.stage_score)}分` : null;
+  // 排名和分数合成一个角标，分数就不再挤在标签堆里了
+  const badge = ctx.rank != null ? `#${ctx.rank}${scoreTxt ? ` · ${scoreTxt}` : ''}` : scoreTxt;
+
+  // 身份标签最多两个、绝不换行：只留「它是什么」，不留「什么时候抓的」。
   const tags = [];
   if (ctx.focus) tags.push('<span class="focustag">★ 今日焦点</span>');
-  if (e.watch) tags.push('<span class="watchtag">编辑部圈过</span>');
-  if (e.stage_label && e.stage_label !== 'Steam 查不到') tags.push(`<span class="stage">${esc(e.stage_label)}</span>`);
-  if (e.source_name) tags.push(`<span class="src">${esc(e.source_name)}</span>`);
-  tags.push(`<span class="src">${e.published_at ? relTime(e.published_at) : '时间未知'}</span>`);
-  if (e.stage_score != null) tags.push(`<span class="pts">${Math.round(e.stage_score)} 分</span>`);
+  const verdictText = String(sum || '') + ' ' + String(e.title || '');
+  let identity = null;
+  if (/尚未发售|未发售/.test(String(e.stage_label || ''))) identity = '尚未发售';
+  else if (/IGF/i.test(String(e.source_name || ''))) identity = 'IGF 入围';
+  else if (/带\s*Demo|有\s*Demo|Demo\s*版|试玩版/i.test(verdictText)) identity = '有 Demo';
+  else if (/未发售|尚未发售/.test(verdictText)) identity = '尚未发售';
+  else if (e.stage_label && e.stage_label !== 'Steam 查不到') identity = e.stage_label;
+  if (identity) tags.push(`<span class="stage">${esc(identity)}</span>`);
+
+  // 底栏：左边来源·时间，右边分数，纯文字不套胶囊
+  const timeTxt = e.published_at ? relTime(e.published_at) : '';
+  const footL = [e.source_name, timeTxt].filter(Boolean).join(' · ');
 
   return `
   <article class="gc${starred ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}">
     <div class="gcover${img ? '' : ' nocover'}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy"
           onerror="this.parentNode.classList.add('nocover');this.remove()" />` : ''}
-      <span class="gph">${esc(initial)}</span>
-      ${ctx.rank != null ? `<span class="grank">#${ctx.rank}</span>` : ''}
+      <span class="gph">${esc(name)}</span>
+      ${!img ? '<span class="gnc">NO COVER</span>' : ''}
+      ${badge ? `<span class="grank">${esc(badge)}</span>` : ''}
       <div class="gacts">
         <button class="act star${starred ? ' on' : ''}" data-act="star" data-id="${e.item_id}" title="${starred ? '取消标星' : '标星，待跟进'}">${starred ? '★' : '☆'}</button>
         <button class="act hide" data-act="hide" data-id="${e.item_id}" title="忽略，本地隐藏">×</button>
@@ -383,7 +394,10 @@ function gameCard(e, ctx = {}) {
     <div class="gbody">
       <h3><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(name)}</a></h3>
       ${sum ? `<p class="gsum" title="${esc(sum)}">${esc(sum)}</p>` : ''}
-      <div class="gtags">${tags.join('')}</div>
+      ${tags.length ? `<div class="gtags">${tags.slice(0, 2).join('')}</div>` : ''}
+      <div class="gfoot">
+        <span class="gf-l">${esc(footL)}</span>
+      </div>
     </div>
   </article>`;
 }
@@ -478,9 +492,8 @@ async function renderBoard(radar) {
           return (
             headHtml +
             `<div class="grid">` +
-            rows
-              .map((e, i) => gameCard(e, { focus: focusIds.has(e.item_id), rank: i + 1 }))
-              .join('') +
+            // 焦点标只在每池最靠前的 1–2 款上挂：全员挂等于没标
+            (() => { let fc = 0; return rows.map((e, i) => gameCard(e, { focus: focusIds.has(e.item_id) && fc++ < 2, rank: i + 1 })).join(''); })() +
             `</div>`
           );
         })
