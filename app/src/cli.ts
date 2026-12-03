@@ -217,41 +217,55 @@ async function main(): Promise<void> {
 
     case 'run': {
       const started = nowIso();
+      // light：午间刷新用。跳过两门「发现」——它们要打十几个 Steam/B站 接口、
+      // 各自两三分钟，而下午的价值只是把新出的资讯补进来，不需要重新扫一遍市场。
+      const light = (flag('mode') ?? 'full') === 'light';
       // 两个雷达分开给预算：选题每天候选几百条，重点游戏只有几十条。
       // 共用一个 limit 会让一边吃光另一边（之前重点游戏 0 条就有这个原因）。
       const limitFlag = flag('limit') ? Number(flag('limit')) : null;
       const limitOf = (r: Radar) => limitFlag ?? (r === 'topic' ? 240 : 280);
-      log('1/9 同步信源');
+      // 早间全量 10 步、午间轻量 8 步，编号跟着模式走，日志才对得上
+      const steps = light ? 8 : 10;
+      let n = 0;
+      const step = (label: string) => log(`${++n}/${steps} ${label}`);
+      step('同步信源');
       syncSources();
-      log('2/9 抓取媒体与热榜');
+      step('抓取媒体与热榜');
       const c = await collect(has('force'));
-      log('3/10 Steam 发现（媒体不会写的小体量作品）');
-      const dc = await discoverSteam({ newCount: 60, comingCount: 40, demoCount: 40 });
-      log('4/10 B站发现（UP 主先拍、媒体后写的作品）');
+      let dc = { newCount: 0, comingCount: 0, demoCount: 0 };
+      if (light) {
+        log('   轻量模式：跳过 Steam 发现与 B站发现（早间全量已扫过）');
+      } else {
+        step('Steam 发现（媒体不会写的小体量作品）');
+        dc = await discoverSteam({ newCount: 60, comingCount: 40, demoCount: 40 });
+        step('B站发现（UP 主先拍、媒体后写的作品）');
+      }
       // 这一步会打十几个 B站/Steam 接口，失败不该拖垮整轮
       let bc = { videos: 0, named: 0, resolved: 0, inserted: 0 };
-      try {
-        bc = await importBiliDiscover({ days: 7, minPlays: 30000, maxItems: 40 });
-      } catch (e) {
-        log(`B站发现失败，跳过：${(e as Error).message}`);
+      if (!light) {
+        try {
+          bc = await importBiliDiscover({ days: 7, minPlays: 30000, maxItems: 40 });
+        } catch (e) {
+          log(`B站发现失败，跳过：${(e as Error).message}`);
+        }
       }
-      log('5/10 聚簇');
+      step('聚簇');
       const cl = await cluster();
-      log('6/10 预筛（标题粗排，便宜）');
+      step('预筛（标题粗排，便宜）');
       const pt = await prescreenQueue('topic', { days: 2 });
       // 重点游戏的预筛窗口要和打分窗口对得上（7 天），否则 4 天前那篇稿子永远进不了细评
       const pg = await prescreenQueue('game', { days: 7 });
-      log('7/10 翻译英文标题');
+      step('翻译英文标题');
       const tr = await translatePending({ limit: 300 });
-      log('8/10 细评（五轴打分，只打过线的）');
+      step('细评（五轴打分，只打过线的）');
       const t = await scorePending({ radar: 'topic', limit: limitOf('topic') });
       const g = await scorePending({ radar: 'game', limit: limitOf('game') });
       // 每天记一份评价数/在线/播放的快照，攒够几天才能算「谁在涨」
-      log('9/10 记录当日快照（曲线监测用）');
+      step('记录当日快照（曲线监测用）');
       const snap = recordTodayFromCache();
-      log('10/10 日报');
+      step('日报');
       const d = await buildDigest();
-      recordRun('run', started, { collect: c, discover: dc, bili: bc, cluster: cl, translate: tr, prescreen: { topic: pt, game: pg }, topic: t, game: g, snapshot: { rows: snap }, digest: { topicCount: d.topicCount, gameCount: d.gameCount }, llm: stats });
+      recordRun(light ? 'run-light' : 'run', started, { collect: c, discover: dc, bili: bc, cluster: cl, translate: tr, prescreen: { topic: pt, game: pg }, topic: t, game: g, snapshot: { rows: snap }, digest: { topicCount: d.topicCount, gameCount: d.gameCount }, llm: stats });
       log(`完成。选题 ${d.topicCount} 条，重点游戏 ${d.gameCount} 条。`);
       return;
     }

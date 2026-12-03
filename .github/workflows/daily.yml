@@ -1,14 +1,24 @@
 name: daily-radar
 
-# 每天 08:00（北京时间）跑一次完整流程，结果写回仓库。
-# 仓库里保存 radar.db 作为状态，这样每次只抓增量、日报能连着出。
+# 一天两版：早间全量扫一遍，午间只把新出的资讯补进来。
+#   早间 22:00 UTC（北京 06:00）—— 抓取 + 发现 + 聚簇 + 预筛 + 细评 + 日报
+#   午间 05:00 UTC（北京 13:00）—— 跳过两门「发现」与运维步骤，约 10–15 分钟
+# 结果都写回仓库；radar.db 走 Actions 缓存，这样每次只抓增量、日报能连着出。
 on:
   schedule:
-    # GitHub 的 cron 是 UTC。实测 GitHub 的定时任务会延迟 4–7 小时
-    # （历史成功记录落在 04:27–07:16 UTC），所以写 22:00 UTC = 北京 06:00，
-    # 实际跑完大概在北京时间 08:00–12:00，正好在上班时间能看到。
+    # GitHub 的 cron 是 UTC，而且排程严重不守时（实测延迟 4–7 小时，也见过提前 5 小时）。
+    # 早间写 22:00 UTC = 北京 06:00，实际落在上班前后。
     - cron: '0 22 * * *'
+    # 午间写 05:00 UTC = 北京 13:00，留出排程延迟与 10–15 分钟运行时间，
+    # 保证 14:00 上班第一眼就能看到一版更新的。
+    - cron: '0 5 * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'full=完整跑（默认）；light=只抓新资讯、跳过发现与运维'
+        type: choice
+        options: [full, light]
+        default: full
 
 permissions:
   contents: write
@@ -21,6 +31,9 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      # 午间那轮（cron 0 5 * * *）与手动选 light 时走轻量流程
+      LIGHT: ${{ (github.event_name == 'schedule' && github.event.schedule == '0 5 * * *') || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'light') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -69,6 +82,7 @@ jobs:
       # Steam 的「新品榜」看不见定档/改期/发售这类事件，但它们恰恰是
       # 「现在可以去谈」的时点。每天把库里已有 appid 的作品重新查一遍状态。
       - name: Steam 状态盯盘（定档 / 改期 / 发售）
+        if: env.LIGHT != 'true'
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts watch --limit=120
 
@@ -76,10 +90,11 @@ jobs:
       # 所以把名单存进仓库，每天让机器去 Steam 查一遍，缺的就补进库。
       # appid 那份是不需要再搜名字的（名字会搜错，appid 不会）。
       - name: 补录编辑部圈过的作品
+        if: env.LIGHT != 'true'
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts backfill --file=slack-appids.txt --namesfile=slack-games.txt
 
-      - name: 抓取 → 聚簇 → 预筛 → 细评 → 日报
+      - name: 抓取 → 聚簇 → 预筛 → 细评 → 日报（轻量模式跳过发现层）
         working-directory: app
         env:
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
@@ -88,18 +103,20 @@ jobs:
           FETCH_DELAY_MS: '1200'
           LLM_MAX_CALLS_PER_RUN: '950'
           CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
-        run: node --disable-warning=ExperimentalWarning src/cli.ts run
+        run: node --disable-warning=ExperimentalWarning src/cli.ts run ${{ env.LIGHT == 'true' && '--mode=light' || '' }}
 
       - name: 导出静态数据
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts export
 
       - name: 清理过期条目（控制库体积）
+        if: env.LIGHT != 'true'
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts prune --days=45
 
       # 跑完把库压实，让缓存里那份尽量小
       - name: 压实数据库
+        if: env.LIGHT != 'true'
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts vacuum
 

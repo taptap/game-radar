@@ -246,6 +246,8 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
     }
   };
 
+  const before = { calls: stats.calls, promptTokens: stats.promptTokens, completionTokens: stats.completionTokens };
+
   await Promise.all(
     Array.from({ length: workers }, async () => {
       while (!stop && cursor < rows.length) {
@@ -255,8 +257,11 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
     })
   );
 
+  // stats 是全局累计的，直接打印会把上一个雷达的消耗算进来（game 段曾经凭空+638 次）。
+  // 这里只报本段增量，日志才对应得上「这一轮花了多少」。
   log(
-    `打分完成 [${opts.radar}]：成功 ${scored}，失败 ${failed}，规则预筛跳过 ${skipped}，模型调用 ${stats.calls} 次，token ${stats.promptTokens}+${stats.completionTokens}`
+    `打分完成 [${opts.radar}]：成功 ${scored}，失败 ${failed}，规则预筛跳过 ${skipped}，` +
+      `本段调用 ${stats.calls - before.calls} 次，token ${stats.promptTokens - before.promptTokens}+${stats.completionTokens - before.completionTokens}`
   );
   return { scored, failed, skipped };
 }
