@@ -109,6 +109,12 @@ jobs:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
         run: node --disable-warning=ExperimentalWarning src/cli.ts score --radar=game --ids=${{ inputs.ids }}
 
+      # 定向重打后顺手打印一次「这几条为什么进/没进池」，日志里就能看出是哪道闸门拦的。
+      - name: 池子诊断（ids）
+        if: inputs.ids != ''
+        working-directory: app
+        run: node --disable-warning=ExperimentalWarning scripts/diagnose-pools.mjs --ids=${{ inputs.ids }} --days=60
+
       - name: 抓取 → 聚簇 → 预筛 → 细评 → 日报（轻量模式跳过发现层）
         if: inputs.ids == ''
         working-directory: app
