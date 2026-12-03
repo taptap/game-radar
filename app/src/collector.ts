@@ -394,8 +394,8 @@ export interface CollectResult {
   errors: Array<{ id: string; error: string }>;
 }
 
-export async function collect(force = false, only?: string): Promise<CollectResult> {
-  let list = dueSources(force);
+export async function collect(force = false, only?: string, ignoreInterval = false): Promise<CollectResult> {
+  let list = dueSources(force, ignoreInterval);
   if (only) list = list.filter((s) => s.id === only);
   const result: CollectResult = { sources: list.length, ok: 0, failed: 0, inserted: 0, errors: [] };
 

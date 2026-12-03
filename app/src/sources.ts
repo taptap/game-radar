@@ -119,8 +119,17 @@ export function allSources(): SourceRow[] {
 /** 代码写入的伪信源：数据由 discover.ts / bili-import.ts 直接写库，不走 HTTP 抓取。 */
 const PSEUDO_SOURCES = new Set(['steam_discover', 'bili_discover', 'steam_watch']);
 
-export function dueSources(force = false): SourceRow[] {
-  if (force) return allSources().filter((s) => s.enabled && !PSEUDO_SOURCES.has(s.id));
+/**
+ * @param force           忽略「抓过就等 interval」的冷却（调试/补数据用）
+ * @param ignoreInterval  只忽略冷却、仍走 ETag 缓存校验
+ *
+ * 为什么要 ignoreInterval：午间轻量轮离早间全量只隔 6–7 小时，而多数源的
+ * interval_min 是 60–180 分钟。早间那轮把 last_fetch_at 全刷新了，午间本该
+ * 「把新出的补上」，但如果沿用冷却，只有少数短周期源会被抓——实测手动在
+ * 早间之后一小时触发，34 个源只跑了 5 个，等于空转。
+ */
+export function dueSources(force = false, ignoreInterval = false): SourceRow[] {
+  if (force || ignoreInterval) return allSources().filter((s) => s.enabled && !PSEUDO_SOURCES.has(s.id));
   return allSources().filter((s) => {
     if (!s.enabled || PSEUDO_SOURCES.has(s.id)) return false;
     if (!s.last_fetch_at) return true;

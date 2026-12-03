@@ -234,7 +234,8 @@ async function main(): Promise<void> {
       step('同步信源');
       syncSources();
       step('抓取媒体与热榜');
-      const c = await collect(has('force'));
+      // 轻量轮不看冷却：早间刚抓过，但午间要把这 6–7 小时里新出的补上
+      const c = await collect(has('force'), undefined, light);
       let dc = { newCount: 0, comingCount: 0, demoCount: 0 };
       if (light) {
         log('   轻量模式：跳过 Steam 发现与 B站发现（早间全量已扫过）');
