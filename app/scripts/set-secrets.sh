@@ -3,7 +3,7 @@
 set -euo pipefail
 
 REPO="HeYanXing-Tap/game-radar"
-BASE_DEFAULT="https://llm-proxy.tapsvc.com/v1"
+BASE_DEFAULT="https://llm-api.cindy.com.cn/v1"
 MODEL_DEFAULT="deepseek/deepseek-flash"
 
 command -v gh >/dev/null || { echo "没找到 gh，请先装 GitHub CLI"; exit 1; }

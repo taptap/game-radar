@@ -1,8 +1,10 @@
 // 交互式配置模型 key：跑 `npm run setup`。
 // 不依赖 readline：它会在终端里把输入回显出来，key 会露在屏幕上。
 import { readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 const PROVIDERS = [
+  { label: 'Cindy 网关（公司内网代理，默认）', base: 'https://llm-api.cindy.com.cn/v1' },
   { label: 'DeepSeek（深度求索）', base: 'https://api.deepseek.com/v1' },
   { label: '通义千问（阿里云）', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1' },
   { label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4' },
@@ -122,7 +124,7 @@ console.log('一个 Key 能用哪些模型由服务商决定，通常不止一�
 
 console.log('你用的是哪一家？');
 PROVIDERS.forEach((p, i) => console.log(`  ${i + 1}) ${p.label}`));
-const pick = Number(await ask('\n输入编号（直接回车 = 1 DeepSeek）：')) || 1;
+const pick = Number(await ask('\n输入编号（直接回车 = 1 Cindy 网关）：')) || 1;
 const prov = PROVIDERS[pick - 1] ?? PROVIDERS[0];
 
 let base = prov.base;
@@ -185,8 +187,33 @@ const lines = [
 if (cheap && cheap !== model) lines.push(`LLM_CHEAP_MODEL=${cheap}`);
 lines.push(`LLM_API_KEY=${key}`, '');
 writeFileSync(outFile, lines.join('\n'));
+// 另存一份「不含密钥」的网关卡，方便脚本/CI 对齐地址与模型名
+try {
+  const cfgPath = outFile.replace(/\.env$/, '') + 'gateway.json';
+  writeFileSync(cfgPath, JSON.stringify({ base, model, cheap: cheap || model }, null, 2) + '\n');
+  console.log(`网关信息另存到 ${cfgPath}（不含 key）`);
+} catch {}
 
 console.log(`\n已写入 ${outFile}：打分用 ${model}${cheap && cheap !== model ? `，粗筛用 ${cheap}` : ''}`);
+
+// --push：顺手把同一份配置写进 GitHub Secrets（云端 CI 用），省得再粘一次 key
+if (process.argv.includes('--push')) {
+  const repo = 'HeYanXing-Tap/game-radar';
+  const setSecret = (name, value) => {
+    const r = spawnSync('gh', ['secret', 'set', name, '-R', repo], { input: value, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`写 ${name} 失败：${(r.stderr || '').trim()}`);
+    console.log(`  ✓ secret ${name}`);
+  };
+  try {
+    console.log(`\n正在写入 GitHub Secrets（${repo}）……`);
+    setSecret('LLM_BASE_URL', base);
+    setSecret('LLM_MODEL', model);
+    setSecret('LLM_API_KEY', key);
+    console.log('  ✓ 云端配置已同步');
+  } catch (e) {
+    console.log(`  ✗ ${e.message}（本地 .env 已写好，云端可稍后手动跑 npm run key）`);
+  }
+}
 console.log('现在正式测一下……');
 try {
   const res = await fetch(`${base}/chat/completions`, {
