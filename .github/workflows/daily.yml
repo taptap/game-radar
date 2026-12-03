@@ -112,9 +112,11 @@ jobs:
         working-directory: app
         # 连 B 站热度一起强制重查（绕过 24 小时缓存）：相关性匹配改过之后，
         # 缓存里由「单关键词撞词」算出来的播放量必须整体作废，否则池子还会拿着旧脏数据。
-        # 早间全量轮洗 14 天；午间轻量轮只洗 2 天、且只要高分，避免把「十几分钟一轮」拖成半小时。
+        # 两轮都洗 14 天：抢跑池看的是「近 14 天有没有人在聊」，只洗 2 天会让池子
+        # 只剩最近两天的候选。差别在 B 站口径——早间强制重查（--bili=fresh），
+        # 午间走 24 小时缓存（--bili=auto），否则一轮要多花七八分钟。
         # 纯网络请求，不调模型；脚本里每个名字之间停 700ms，防止 B 站限流把数据洗成空。
-        run: node --disable-warning=ExperimentalWarning scripts/refresh-game-facts.mjs --days=${{ env.LIGHT == 'true' && '2' || '14' }} --min=${{ env.LIGHT == 'true' && '60' || '40' }} --bili=fresh
+        run: node --disable-warning=ExperimentalWarning scripts/refresh-game-facts.mjs --days=14 --min=40 --bili=${{ env.LIGHT == 'true' && 'auto' || 'fresh' }}
 
       - name: 导出静态数据
         working-directory: app
