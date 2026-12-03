@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-02T07:02:45.046Z",
+  "updatedAt": "2026-12-02T13:19:45.679Z",
   "note": "信源配置。改这里不用改代码。tier 3=一手官方，2=准一手，1=二手聚合。格式说明见 docs/sources.md",
   "sources": [
     {
@@ -291,6 +291,20 @@
       "note": "当期名单，但它是 Wholesome Games Presents 的发行/签约名单（首页固定展示，当前 8 款，全部带 Steam 链接），不是每年 Wholesome Direct 的参展阵容——Direct 阵容只出现在视频和新闻稿里，站内没有清单页（导航/归档均无 /direct 列表）。更新随签约与发售，约一年数次，1440 分钟足够。无发布时间（是作品目录不是新闻），故 有时间=0；摘要抓 “Developed by …” 后的一句话简介。★ 页面是纯静态 HTML，8 款游戏都只在 image/text 成对组件里，rowPattern 必须从 <div><div id=\"imageN\"> 开始才能同时圈到 Steam 链接和标题。"
     },
     {
+      "id": "4gamers_tw",
+      "name": "4Gamers 台湾",
+      "role": "media",
+      "region": "cn",
+      "type": "rss",
+      "url": "https://www.4gamers.com.tw/rss/latest-news",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-02 实测 50 条/次，繁中原样上板不翻译（region=cn → lang=zh）。⚠ 本机 DNS 被污染（www.4gamers.com.tw 解析到 31.13.94.23 这个 Facebook IP，直连超时），实测是用 DoH 拿到真实 CloudFront IP + curl --resolve 验证的；GitHub Actions 的 DNS 正常，CI 里应能直连。若 CI 报 fetch 失败，先怀疑这一点而不是源挂了。内容偏「全球游戏圈热梗、二游争议、玩家温情故事」。"
+    },
+    {
       "id": "bahamut_gnn",
       "name": "巴哈姆特 GNN",
       "role": "media",
@@ -552,6 +566,24 @@
       "note": "用 platform=pc 的 JSON 接口（platform=wise 那个没有 hotScore）。heat 取 hotScore（字符串 \"7903979\" 已被数字兜底转成 7903979，千万级）。item.url 是百度自家搜索跳转（rsv_dl=fyb_news），不是原文直链。desc 摘要质量高，很多时候能省一次正文抓取。"
     },
     {
+      "id": "bilibili-game-popular",
+      "name": "B站游戏分区热门",
+      "role": "community",
+      "region": "cn",
+      "type": "bili_rank",
+      "url": "https://api.bilibili.com/x/web-interface/popular",
+      "tier": 1,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {
+        "pages": 3,
+        "maxItems": 30,
+        "minDurationSec": 60
+      },
+      "note": "2026-12-02 新增。抓「全站热门」popular?ps=50 的前 3 页（wbi 签名，实时），只留 tname 属于游戏分区（单机/手机/网络/电子竞技/桌游棋牌/音游/GMV）的条目，实测 150 条里出 12–16 条游戏内容，带播放与评论数。⚠️ 不用 ranking/v2?rid=4：那个接口和 ranking/region?rid=4 都冻结在 2025-03-28~04-02 的快照（2026-10-23 与 2026-12-02 两次复核一致），抓了会静默污染时效。B站 UP 主视频是选题素材，统一 topicOnly。"
+    },
+    {
       "id": "bilibili-ranking",
       "name": "B站全站热门排行",
       "role": "community",
@@ -746,6 +778,20 @@
       "note": "日本一手游戏资讯，RSS 1.0（rdf:RDF 包 item，parseFeed 通吃），100 条/次，dc:date 是 ISO+09:00。日文标题要过 translate.ts 翻成中文（region=jp → lang=ja）。"
     },
     {
+      "id": "dexerto",
+      "name": "Dexerto Gaming",
+      "role": "overseas",
+      "region": "global",
+      "type": "rss",
+      "url": "https://www.dexerto.com/gaming/feed/",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-02 实测 50 条/次，302 到 /feed/category/gaming/（等价）。内容正是「欧美主播翻车、玩家神人操作、社区荒诞事件」，feed 里就带着这类标题。判断偏娱乐向，适合 quirk/reach 高的选题。"
+    },
+    {
       "id": "eurogamer",
       "name": "Eurogamer",
       "role": "overseas",
@@ -800,6 +846,20 @@
       "headers": {},
       "adapter": {},
       "note": "302 到 www.ign.com/rss/articles/feed（等价），单次 20 条；有 atom:next 可翻页 ?start=20&count=20。description 为空，摘要在 content:encoded 里。"
+    },
+    {
+      "id": "insider_gaming",
+      "name": "Insider Gaming",
+      "role": "overseas",
+      "region": "global",
+      "type": "rss",
+      "url": "https://insider-gaming.com/feed/",
+      "tier": 2,
+      "enabled": false,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-02 实测全部 403（Cloudflare 挑战页，4554B HTML）：/feed/、/?feed=rss2、/wp-json/wp/v2/posts、sitemap 一样拦，换 UA/Feedly UA 都无效。属于站点级 bot 管理，不是我们能靠请求头绕过的，按「不硬写反爬」原则先停用。若哪天 CI 也能验证可访问，再改 enabled=true 并复核条目质量。"
     },
     {
       "id": "pcgamer",

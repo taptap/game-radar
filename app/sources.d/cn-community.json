@@ -298,6 +298,24 @@
         }
       },
       "note": "用 platform=pc 的 JSON 接口（platform=wise 那个没有 hotScore）。heat 取 hotScore（字符串 \"7903979\" 已被数字兜底转成 7903979，千万级）。item.url 是百度自家搜索跳转（rsv_dl=fyb_news），不是原文直链。desc 摘要质量高，很多时候能省一次正文抓取。"
+    },
+{
+      "id": "bilibili-game-popular",
+      "name": "B站游戏分区热门",
+      "role": "community",
+      "region": "cn",
+      "type": "bili_rank",
+      "url": "https://api.bilibili.com/x/web-interface/popular",
+      "tier": 1,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {
+        "pages": 3,
+        "maxItems": 30,
+        "minDurationSec": 60
+      },
+      "note": "2026-12-02 新增。抓「全站热门」popular?ps=50 的前 3 页（wbi 签名，实时），只留 tname 属于游戏分区（单机/手机/网络/电子竞技/桌游棋牌/音游/GMV）的条目，实测 150 条里出 12–16 条游戏内容，带播放与评论数。⚠️ 不用 ranking/v2?rid=4：那个接口和 ranking/region?rid=4 都冻结在 2025-03-28~04-02 的快照（2026-10-23 与 2026-12-02 两次复核一致），抓了会静默污染时效。B站 UP 主视频是选题素材，统一 topicOnly。"
     }
   ]
 }

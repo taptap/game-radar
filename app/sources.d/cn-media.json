@@ -124,6 +124,20 @@
         "image": "<img[^>]*src=\"([^\"]+)\""
       },
       "note": "24 条/次。标题分两种结构：多数条目在 <h2>，没有 h2 的旧条目在 <div class=\"lazyBg\"><h3> 里，所以 title 用「h2 优先、lazyBg>h3 兜底」的交替式。⚠ 千万别直接匹配 <h3>：作者名 h3 在 <div class=\"header\"> 里且常排在 h2 前面，直接匹配会把「王琳茜」「陈可安」当标题（实测 24 条里 10 条中招）。时间只能到天：列表页印的是 10.22 这种月日，完整年月日只存在于封面图路径 img.chuapp.com/.../Picture/YYYY-MM-DD/，因此 time 正则从图片路径抠日期，parseDate 解析成当天 00:00 UTC（= 08:00 CST）——日期是对的，时分没有意义。详情页有精确时间（div.author-time 的 data-time，unix 秒），但要逐条 N+1，本配置不做。"
+    },
+{
+      "id": "4gamers_tw",
+      "name": "4Gamers 台湾",
+      "role": "media",
+      "region": "cn",
+      "type": "rss",
+      "url": "https://www.4gamers.com.tw/rss/latest-news",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-02 实测 50 条/次，繁中原样上板不翻译（region=cn → lang=zh）。⚠ 本机 DNS 被污染（www.4gamers.com.tw 解析到 31.13.94.23 这个 Facebook IP，直连超时），实测是用 DoH 拿到真实 CloudFront IP + curl --resolve 验证的；GitHub Actions 的 DNS 正常，CI 里应能直连。若 CI 报 fetch 失败，先怀疑这一点而不是源挂了。内容偏「全球游戏圈热梗、二游争议、玩家温情故事」。"
     }
   ]
 }

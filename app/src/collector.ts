@@ -3,7 +3,7 @@ import { extractHtmlList, mapJsonItems, parseFeed, parseDate, stripHtml } from '
 import { digPath, extractRows, type JsonSourceAdapter, type RowsAdapter } from './adapters.ts';
 import { exec, log, nowIso, one, titleKey, urlKey } from './db.ts';
 import { dueSources, type SourceRow } from './sources.ts';
-import { searchHot } from './bili.ts';
+import { gamePopular, searchHot } from './bili.ts';
 import { fetchHomePosts } from './xiaoheihe.ts';
 import type { RawItem } from './types.ts';
 
@@ -92,6 +92,36 @@ export async function fetchSource(
       heat: { views: p.views, likes: p.likes },
     }));
     return { items };
+  }
+
+  if (src.type === 'bili_rank') {
+    // B 站「游戏分区热门」：全站热门池按 tname 筛游戏分区（rid=4 的排行接口已冻结，见 bili.ts 注释）。
+    const pages = Number(adapter.pages ?? 3);
+    const limit = Number(adapter.maxItems ?? 30);
+    const minDurationSec = Number(adapter.minDurationSec ?? 60);
+    const vids = await gamePopular({ pages, limit: Math.max(limit, 40) });
+    if (!vids?.length) return { items: [], error: 'B 站热门没取到数据（风控或接口变更）' };
+    const picked: RawItem[] = [];
+    for (const v of vids) {
+      if (picked.length >= limit) break;
+      if (minDurationSec && v.durationSec && v.durationSec < minDurationSec) continue;
+      picked.push({
+        sourceId: src.id,
+        url: v.url,
+        title: v.title,
+        summary: [v.author ? `UP主：${v.author}` : '', v.tag ? `分区：${v.tag}` : '', v.description]
+          .filter(Boolean)
+          .join('｜')
+          .slice(0, 600),
+        author: v.author,
+        publishedAt: v.publishedAt,
+        lang: 'zh',
+        heat: { plays: v.plays, comments: v.comments },
+        // 同 bili 源：UP 主的视频是选题素材，不是引进标的。
+        topicOnly: true,
+      });
+    }
+    return { items: picked };
   }
 
   if (src.type === 'bili') {

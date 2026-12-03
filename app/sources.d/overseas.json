@@ -218,6 +218,34 @@
       "headers": {},
       "adapter": {},
       "note": "36 条/次，标题带 [Free] [Visual Novel] [Windows] 这类标签（collector 会剥掉方括号尾巴）。是「新且热」不是「最新」，日期里有去年的老游戏，所以抓完按 30 天窗口过滤——只留能进抢跑池的极早期苗子。"
+    },
+{
+      "id": "dexerto",
+      "name": "Dexerto Gaming",
+      "role": "overseas",
+      "region": "global",
+      "type": "rss",
+      "url": "https://www.dexerto.com/gaming/feed/",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-02 实测 50 条/次，302 到 /feed/category/gaming/（等价）。内容正是「欧美主播翻车、玩家神人操作、社区荒诞事件」，feed 里就带着这类标题。判断偏娱乐向，适合 quirk/reach 高的选题。"
+    },
+{
+      "id": "insider_gaming",
+      "name": "Insider Gaming",
+      "role": "overseas",
+      "region": "global",
+      "type": "rss",
+      "url": "https://insider-gaming.com/feed/",
+      "tier": 2,
+      "enabled": false,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-02 实测全部 403（Cloudflare 挑战页，4554B HTML）：/feed/、/?feed=rss2、/wp-json/wp/v2/posts、sitemap 一样拦，换 UA/Feedly UA 都无效。属于站点级 bot 管理，不是我们能靠请求头绕过的，按「不硬写反爬」原则先停用。若哪天 CI 也能验证可访问，再改 enabled=true 并复核条目质量。"
     }
   ]
 }

@@ -400,6 +400,80 @@ export interface BiliVideo {
   durationSec: number;
 }
 
+/** 游戏分区名（tname）。B 站的 tid 4 下面按「手机游戏/单机游戏/网络游戏/电子竞技/桌游棋牌/音游/GMV」细分。 */
+const GAME_TNAMES = new Set(['单机游戏', '手机游戏', '网络游戏', '电子竞技', '桌游棋牌', '音游', 'GMV']);
+
+/** 一个 video 对象 → BiliVideo，字段缺失时给 0/空串，不抛。 */
+function toVideo(v: Record<string, unknown>): BiliVideo | null {
+  const bvid = str(v.bvid).trim();
+  if (!bvid) return null;
+  const stat = obj(v.stat) ?? {};
+  const owner = obj(v.owner) ?? {};
+  const pub = toNum(v.pubdate);
+  const dur = toNum(v.duration);
+  return {
+    bvid,
+    title: cleanText(str(v.title)),
+    url: `https://www.bilibili.com/video/${bvid}`,
+    author: cleanText(str(owner.name)),
+    plays: toNum(stat.view),
+    comments: toNum(stat.reply),
+    tag: cleanText(str(v.tname)),
+    description: cleanText(str(v.desc)).slice(0, 300),
+    publishedAt: pub > 0 ? new Date(pub * 1000).toISOString() : null,
+    durationSec: dur,
+  };
+}
+
+/**
+ * B 站「游戏分区热门」。
+ *
+ * ⚠️ 为什么不用 `ranking/v2?rid=4`：那个接口 2026-12-02 复核仍然冻结在
+ * 2025-03-28~2025-04-02 的快照（和 2026-10-23 那次一样），`ranking/region?rid=4`
+ * 也是同一份死数据，直接抓会静默污染时效。
+ *
+ * 现行做法：取 wbi 签名的「全站热门」`popular?ps=50` 若干页（每页 50 条、实时），
+ * 只留下 tname 属于游戏分区的条目。3 页约 150 条里能筛出 12–16 条游戏内容，
+ * 是整活/二创/爆料/测评浓度最高的那批，且天然带播放与评论数。
+ *
+ * 任何失败返回 null，不抛异常。
+ */
+export async function gamePopular(opts: { pages?: number; limit?: number } = {}): Promise<BiliVideo[] | null> {
+  const pages = Math.min(Math.max(Math.trunc(opts?.pages ?? 3) || 3, 1), 5);
+  const limit = Math.min(Math.max(Math.trunc(opts?.limit ?? 30) || 30, 1), 120);
+  try {
+    const cookie = await getCookie();
+    if (!cookie) return null;
+    let mixin = await getMixin(cookie);
+    if (!mixin) return null;
+
+    const seen = new Map<string, BiliVideo>();
+    for (let pn = 1; pn <= pages; pn++) {
+      const params = { ps: 50, pn, wts: Math.floor(Date.now() / 1000) };
+      let j = await api(`https://api.bilibili.com/x/web-interface/popular?${signedQuery(params, mixin)}`, cookie);
+      if (j && (j.code === -352 || j.code === -403)) {
+        mixin = (await getMixin(cookie, true)) ?? mixin;
+        j = await api(`https://api.bilibili.com/x/web-interface/popular?${signedQuery(params, mixin)}`, cookie);
+      }
+      if (!j || j.code !== 0) continue;
+      const list = obj(j.data)?.list;
+      if (!Array.isArray(list)) continue;
+      for (const raw of list) {
+        const row = obj(raw);
+        if (!row) continue;
+        if (!GAME_TNAMES.has(str(row.tname))) continue;
+        const v = toVideo(row);
+        if (v && !seen.has(v.bvid)) seen.set(v.bvid, v);
+      }
+    }
+    if (!seen.size) return null;
+    const out = [...seen.values()].sort((a, b) => b.plays - a.plays);
+    return out.slice(0, limit);
+  } catch {
+    return null;
+  }
+}
+
 /** "12:34" / "1:02:03" → 秒。拿不到算 0。 */
 function durationSec(v: unknown): number {
   const s = String(v ?? '').trim();
