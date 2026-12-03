@@ -468,6 +468,28 @@ export function board(
         e.shot = firstShot(g?.meta_json);
         e.publishers = publishersOf(g?.meta_json);
       }
+
+      // 同一个 appid 在表里可能有两行：一行是预筛给的短名、一行是商店页全名。
+      // 发行商可能只写在其中一行上，按名字取会漏，所以再按 appid 兜一次。
+      const needPub = out.filter((e) => e.appid && !e.publishers.length);
+      if (needPub.length) {
+        const ids = [...new Set(needPub.map((e) => String(e.appid)))];
+        const rowsByAppid = q<{ steam_appid: string; meta_json: string | null }>(
+          `SELECT steam_appid, meta_json FROM games WHERE steam_appid IN (${ids.map(() => '?').join(',')})`,
+          ...ids
+        );
+        const byAppid = new Map<string, string[]>();
+        for (const r of rowsByAppid) {
+          const pubs = publishersOf(r.meta_json);
+          if (!pubs.length) continue;
+          const prev = byAppid.get(r.steam_appid) ?? [];
+          byAppid.set(r.steam_appid, [...new Set([...prev, ...pubs])]);
+        }
+        for (const e of needPub) {
+          const pubs = byAppid.get(String(e.appid));
+          if (pubs && pubs.length) e.publishers = pubs;
+        }
+      }
     }
   }
 
