@@ -431,7 +431,7 @@ export function board(
        -- 选题素材（B站 UP 主视频等）不进重点游戏队列
        AND (? = 'topic' OR i.topic_only = 0)
      ORDER BY sc.total DESC
-     LIMIT 400`,
+     LIMIT ${Math.max(1, Math.min(5000, Math.floor(opts.limit ?? 400)))}`,
     radar,
     radar,
     ...(ignoreWindow
