@@ -41,7 +41,9 @@ export interface ScoreRunOpts {
  * 打分队列。默认只打「还没有该雷达分数」的条目，可反复跑。
  * 注意：选题雷达和作品雷达各自独立消化队列——同一条内容可能两边都值得。
  */
-export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number; failed: number; skipped: number }> {
+export async function scorePending(
+  opts: ScoreRunOpts & { ids?: number[] }
+): Promise<{ scored: number; failed: number; skipped: number }> {
   if (!hasLlm()) {
     log('未配置 LLM_API_KEY，跳过打分（先跑 npm run collect 验证抓取）');
     return { scored: 0, failed: 0, skipped: 0 };
@@ -67,6 +69,10 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
   }
 
   // 默认只细评预筛过线的；没有预筛记录的老数据也放进来（首次接入时不会漏）
+  // --ids：定向重打指定条目（补历史文案、验收样本）。这时不看时间窗、不看分数是否存在，
+  // 直接按 id 取，并且允许覆盖已有的分数。
+  const ids = opts.ids?.length ? opts.ids : null;
+  const idFilter = ids ? `i.id IN (${ids.map(() => '?').join(',')})` : '';
   const rows = q<PendingItem & { sid: number; src_id: string }>(
     `SELECT i.id AS sid, i.title, i.summary, i.url, i.published_at, i.fetched_at, i.heat_json,
             s.id AS src_id, s.name AS source_name, s.tier, s.role,
@@ -79,7 +85,10 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
      JOIN sources s ON s.id = i.source_id
      LEFT JOIN scores sc ON sc.item_id = i.id AND sc.radar = ?
      LEFT JOIN prescreen p ON p.item_id = i.id AND p.radar = ?
-     WHERE sc.id IS NULL AND i.is_dup = 0
+     WHERE ${
+       ids
+         ? idFilter
+         : `sc.id IS NULL AND i.is_dup = 0
        -- 重点游戏：媒体稿回看 7 天（旧稿没有行动价值），Steam 商店页留 21 天——
        -- 库存里还压着没评的发现层条目，窗口太窄它们永远排不到队。
        AND (
@@ -88,7 +97,8 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
        )
        AND (? = 1 OR p.id IS NULL OR p.total >= ? OR (? = 'game' AND s.id IN (${CLUE_ONLY_SOURCES})))
        -- 作品线索只对「重点游戏」有意义：选题雷达要的是能写成稿的事件。
-       AND (? = 'game' OR s.id NOT IN (${CLUE_ONLY_SOURCES}))
+       AND (? = 'game' OR s.id NOT IN (${CLUE_ONLY_SOURCES}))`
+     }
      -- 发现层的条目（Steam 榜单扫到的作品）优先评：它们本来就是「值得谈的标的」的候选，
      -- 分数低只是因为没有文章正文，不该因此排在几百条媒体稿后面。
      ORDER BY CASE WHEN s.id = 'steam_discover' THEN 0 ELSE 1 END,
@@ -96,14 +106,18 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
      LIMIT ?`,
     opts.radar,
     opts.radar,
-    new Date(Date.now() - Math.max(days, opts.radar === 'game' ? 7 : days) * 86_400_000).toISOString(),
-    opts.radar,
-    new Date(Date.now() - Math.max(days, 21) * 86_400_000).toISOString(),
-    opts.ignorePrescreen ? 1 : 0,
-    PRESCREEN_CUTOFF[opts.radar],
-    opts.radar,
-    opts.radar,
-    limit
+    ...(ids
+      ? ids
+      : [
+          new Date(Date.now() - Math.max(days, opts.radar === 'game' ? 7 : days) * 86_400_000).toISOString(),
+          opts.radar,
+          new Date(Date.now() - Math.max(days, 21) * 86_400_000).toISOString(),
+          opts.ignorePrescreen ? 1 : 0,
+          PRESCREEN_CUTOFF[opts.radar],
+          opts.radar,
+          opts.radar,
+        ]),
+    ids ? ids.length : limit
   );
 
   let scored = 0;

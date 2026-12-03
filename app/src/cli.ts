@@ -179,9 +179,18 @@ async function main(): Promise<void> {
       const out: Record<string, unknown> = {};
       const ignorePrescreen = has('all');
       const redo = has('redo');
-      if (radar === 'topic' || radar === 'both')
+      // --ids=17,488,1249：只重打这几条。补历史文案时用，不看时间窗、不花冤枉钱。
+      const ids = (flag('ids') ?? '')
+        .split(',')
+        .map((x) => Number(x.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      if (ids.length && (radar === 'topic' || radar === 'both'))
+        out.topic = await scorePending({ radar: 'topic', limit: ids.length, days, ignorePrescreen, redo, ids });
+      if (ids.length && (radar === 'game' || radar === 'both'))
+        out.game = await scorePending({ radar: 'game', limit: ids.length, days, ignorePrescreen, redo, ids });
+      if (!ids.length && (radar === 'topic' || radar === 'both'))
         out.topic = await scorePending({ radar: 'topic', limit: limitOf('topic'), days, ignorePrescreen, redo });
-      if (radar === 'game' || radar === 'both')
+      if (!ids.length && (radar === 'game' || radar === 'both'))
         out.game = await scorePending({ radar: 'game', limit: limitOf('game'), days, ignorePrescreen, redo });
       recordRun('score', started, { ...out, llm: stats });
       return;
