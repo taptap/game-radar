@@ -31,14 +31,21 @@ for (const id of ids) {
     const info = q(
       `SELECT COALESCE(ps.game_name, i.title) AS key, i.published_at,
               g.name AS gname, json_extract(g.meta_json, '$.comingSoon') AS coming,
-              json_extract(g.meta_json, '$.releaseDate') AS rel
+              json_extract(g.meta_json, '$.releaseDate') AS rel,
+              ps.related AS related, i.topic_only AS topic_only, i.is_dup AS is_dup,
+              (SELECT COUNT(*) FROM scores sc WHERE sc.item_id = i.id AND sc.radar = 'game') AS has_score,
+              (SELECT COUNT(*) FROM games g2 WHERE g2.name = COALESCE(ps.game_name, i.title)
+                 AND (json_extract(g2.meta_json, '$.comingSoon') = 1
+                      OR julianday('now') - julianday(json_extract(g2.meta_json, '$.releaseDate')) BETWEEN -400 AND 45)) AS win_ok
          FROM items i
          LEFT JOIN prescreen ps ON ps.item_id = i.id AND ps.radar = 'game'
          LEFT JOIN games g ON g.name = COALESCE(ps.game_name, i.title)
         WHERE i.id = ?`,
       id
     )[0];
-    console.log(`- ${id}: 不在 board 窗口内｜key=${info?.key} published=${info?.published_at} games.name=${info?.gname} comingSoon=${info?.coming} release=${info?.rel}`);
+    console.log(
+      `- ${id}: 不在 board 窗口内｜key=${info?.key} published=${info?.published_at} gname=${info?.gname} coming=${info?.coming} rel=${info?.rel} related=${info?.related} topic_only=${info?.topic_only} dup=${info?.is_dup} score=${info?.has_score} win_ok=${info?.win_ok}`
+    );
     continue;
   }
   const pooled = poolOf(e, { growth });
