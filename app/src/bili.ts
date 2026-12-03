@@ -259,6 +259,11 @@ function foldLatin(s: string): string {
   return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+/** 英文名里的冠词/介词：它们不承载识别信息，不能当锚点。 */
+const STOP_LATIN = new Set([
+  'the', 'of', 'and', 'in', 'a', 'an', 'to', 'for', 'at', 'on', 'by', 'with', 'from', 'vs', 'x', 'its', 'it',
+]);
+
 function keywordAnchor(keyword: string): string {
   const tokens = (foldLatin(keyword).toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fa5]+/g) ?? []).filter((t) =>
     // 拉丁词至少 3 个字母才有区分度（`pr`/`od`/`ae` 这种当锚点只会误伤）；
@@ -268,6 +273,55 @@ function keywordAnchor(keyword: string): string {
   let best = '';
   for (const t of tokens) if (t.length > best.length) best = t;
   return best;
+}
+
+/**
+ * 一个游戏名到底要视频标题命中什么，才算「在说这款游戏」。
+ *
+ * 老做法只取「最长的那个词」当锚点：`Ricochet: Moonlit Gardens` 于是只查 `moonlit`…
+ * 实际上更糟，`Legend Dary` 只查 `legend`、`Ricochet` 只查 `ricochet`，
+ * 于是一堆同名音乐、歌单、MV 全被算成它的播放量。
+ *
+ * 新规则：
+ *   - 英文名有 ≥2 个有效词 → 前两个有效词必须**同时**出现（或整串连写出现）。
+ *     `Legend Dary` 要 legend + dary，`Ricochet: Moonlit Gardens` 要 ricochet + moonlit。
+ *   - 只有一个有效词（英文单名 / 中文名）→ 沿用「最长词包含」。
+ *   - 中文名的顿号/冒号副标题不拆：`全军出鸡：鸡械绿洲自走棋` 命中任一段都算，
+ *     否则 B 站上大量只用主标题的视频会被误杀。
+ */
+export function matchAnchors(keyword: string): string[] {
+  const tokens = (foldLatin(keyword).toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fa5]+/g) ?? []).filter((t) =>
+    /^[a-z0-9]+$/.test(t) ? t.length >= 3 && !STOP_LATIN.has(t) : t.length >= 2
+  );
+  const latin = tokens.filter((t) => /^[a-z0-9]+$/.test(t));
+  const cjk = tokens.filter((t) => /[\u4e00-\u9fa5]/.test(t));
+  // 英文多词名：只取前两个有效词（第三个往后多是副标题，要求全中会把正常视频挡掉）
+  if (latin.length >= 2) return [latin[0], latin[1]];
+  // 中文名带冒号/顿号副标题（`全军出鸡：鸡械绿洲自走棋`）：几段都算，命中任一段即可
+  if (cjk.length >= 2) return cjk;
+  const best = keywordAnchor(keyword);
+  return best ? [best] : [];
+}
+
+/**
+ * 视频的「标题 + 标签 + 作者」是否真的在说这款游戏。
+ *
+ * 多锚点的组合方式按名字类型分：
+ *   - 纯中文多段（`全军出鸡：鸡械绿洲自走棋`）→ 命中任一段即可（OR）。
+ *     B 站上大量视频只用主标题，要求两段全中会误杀。
+ *   - 纯英文多词（`Legend Dary`）→ 必须全中（AND），或整串连写的写法。
+ *     这正是「legend 二字命中一首歌」的治理点。
+ *   - 中英混合（`Hela：鼠鼠奇旅`）→ 也必须全中，光有 hela 说明不了什么。
+ */
+export function titleMatches(anchors: string[], text: string): boolean {
+  if (!anchors.length) return true; // 名字太短没法判断，不拦
+  const hay = normText(text);
+  const cjkOnly = anchors.every((a) => /[\u4e00-\u9fa5]/.test(a));
+  if (anchors.length === 1) return hay.includes(anchors[0]);
+  if (cjkOnly) return anchors.some((a) => hay.includes(a));
+  if (anchors.every((a) => hay.includes(a))) return true;
+  // 允许整串连写：`MoonlitGardens` / `legenddary`
+  return hay.includes(normText(anchors.join('')));
 }
 
 /** 压成只含字母/数字/汉字的小写串，方便做包含判断（也顺手抹掉标点差异）。 */
@@ -351,7 +405,7 @@ export async function searchPlays(
 
     const hits: BiliHit[] = [];
     // 相关性锚点用原名，不含补上去的「游戏」——否则会把标题里没写「游戏」的视频全过滤掉。
-    const anchor = keywordAnchor(base);
+    const anchors = matchAnchors(base);
     for (const it of res.list) {
       const bvid = str(it.bvid).trim();
       if (!bvid) continue;
@@ -362,7 +416,7 @@ export async function searchPlays(
       const author = cleanText(str(it.author));
       const tag = cleanText(str(it.tag));
       // 关键词太短（比如单字）时没法判断，就别拦了；否则必须对得上才计入
-      if (anchor && !normText(`${title} ${tag} ${author}`).includes(anchor)) continue;
+      if (!titleMatches(anchors, `${title} ${tag} ${author}`)) continue;
       hits.push({
         title,
         plays: toNum(it.play),

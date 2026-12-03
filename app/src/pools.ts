@@ -40,13 +40,10 @@ function logNorm(value: number, lo: number, hi: number): number {
   return clamp((Math.log10(v) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)));
 }
 
-/** 从 facts 里读 B 站相关视频条数（新旧两种写法都认）。 */
+/** 从 facts 里读 B 站「近 N 天」相关视频条数。老口径（头部 N 条合计）不认。 */
 function biliVids(facts: string): number {
   const a = /近\s*\d+\s*天\s*(\d+)\s*条相关视频/.exec(facts);
-  if (a) return Number(a[1]);
-  const b = /B站站内搜索：头部\s*(\d+)\s*条视频合计/.exec(facts);
-  if (b) return Number(b[1]);
-  return 0;
+  return a ? Number(a[1]) : 0;
 }
 
 /** 策展/垂媒背书：光有商店页不算。 */
@@ -134,6 +131,10 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
     // 实际只剩 IGF/Wholesome 背书一条路——2026-12-03 那天硬是筛成 0 条，
     // 而《叫魂》《全军出鸡》这些正中编辑部 Slack 标杆的作品就卡在这里。
     if (median < 1) return null;
+    // 再加一道「防单条撞词」：只有 1 条相关视频时，中位数就是那一条的播放量，
+    // 一个偶然同名的视频（歌单/MV/同名新闻）就能把无名小作坊顶到抢跑 #1。
+    // 要求近 14 天游戏区至少 2 条，才算「国内真有人在聊」。
+    if (vids < 2) return null;
     // facts 里没有发售日 ≠ 还没上线：也可能是打分时 Steam 没查到（Queen's Domain 那种），
     // 而 games 表今天已经同步到「上线 N 天」。这种「实际已发售、只是分数过期」的作品
     // 不该占抢跑名额——抢跑要的是真的还没上市、我们去要 build 的标的。

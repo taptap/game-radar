@@ -21,6 +21,10 @@ const arg = (k, d) => {
 const dry = process.argv.includes('--dry');
 const days = Number(arg('days', '14'));
 const min = Number(arg('min', '40'));
+// --bili=fresh：连 B 站热度一起强制重查（绕过 games.bili_json 的 24 小时缓存）。
+// 用在「匹配规则刚改过、缓存里全是旧口径脏数据」的时候；日常跑 auto 即可。
+const biliMode = arg('bili', 'auto');
+const freshBili = biliMode === 'fresh';
 const APP_RE = /store\.steampowered\.com\/app\/(\d+)/i;
 
 const rows = q(
@@ -36,9 +40,22 @@ const rows = q(
   min
 );
 
-/** 只处理「没有 Steam 事实」的那批，已经是好事实的不要重复烧请求。 */
+/** 老口径的 B 站事实：`B站站内搜索：头部 5 条视频合计 X 万播放`（历史累积，会串台）。 */
+const LEGACY_BILI = /B站站内搜索：头部/;
+
+/**
+ * 需要重刷的两类：
+ *   1. 缺 Steam 事实（没查到 / 当时没写）——这是池子判「是否未发售」的依据；
+ *   2. facts 里还是老口径 B 站串——那批数据是「头部 5 条合计播放」，既会被音乐/新闻撞词，
+ *      又拿历史累积冒充当下热度，必须用新版 bili.ts 重查一遍。
+ * 已经是好事实的不重复烧请求。
+ */
 const need = rows.filter((r) => {
   const f = r.facts || '';
+  // --bili=fresh 时全量重刷：Steam 事实是好的，但 B 站那段的匹配规则变了，
+  // 旧结果（用单关键词撞出来的播放量）必须整体作废。
+  if (freshBili) return true;
+  if (LEGACY_BILI.test(f)) return true;
   return !f.includes('Steam 页面为《') || /未检索到/.test(f);
 });
 
@@ -47,9 +64,12 @@ const byName = new Map();
 for (const r of need) {
   const name = (r.game_name || r.game_name_alt || '').trim();
   if (!name) continue;
-  if (!byName.has(name)) byName.set(name, { appid: null, ids: [] });
+  const legacy = LEGACY_BILI.test(r.facts || '');
+  if (!byName.has(name)) byName.set(name, { appid: null, ids: [], legacy: false, oldSteam: '' });
   const g = byName.get(name);
   g.ids.push(r.item_id);
+  if (legacy) g.legacy = true;
+  if (!g.oldSteam) g.oldSteam = (r.facts || '').split('｜').find((p) => p.includes('Steam')) || '';
   if (!g.appid) g.appid = APP_RE.exec(`${r.url} ${r.summary ?? ''}`)?.[1] ?? (r.steam_appid || null);
   if (!g.appid) {
     // 预筛给的名字常比 games 表短（「世界虚幻管理联盟」vs「世界虚幻管理联盟：WPCA」，
@@ -66,7 +86,10 @@ for (const r of need) {
   }
 }
 
-console.log(`候选 ${rows.length} 条（近 ${days} 天、总分 >= ${min}），其中缺 Steam 事实 ${need.length} 条 / ${byName.size} 款`);
+const legacyCount = need.filter((r) => LEGACY_BILI.test(r.facts || '')).length;
+console.log(
+  `候选 ${rows.length} 条（近 ${days} 天、总分 >= ${min}），需重刷 ${need.length} 条 / ${byName.size} 款（其中老口径 B 站 ${legacyCount} 条）`
+);
 if (dry) {
   for (const [name, g] of [...byName].slice(0, 25)) console.log(`  ${name} × ${g.ids.length}${g.appid ? `（appid ${g.appid}）` : ''}`);
   console.log('--dry：未联网、未写库。');
@@ -78,21 +101,26 @@ let changed = 0;
 let skipped = 0;
 for (const [name, g] of byName) {
   // 没有 appid 的一律跳过：这类名字只能靠模型猜别名（GTA6 / 上古卷轴6 都没上架），
-  // 本脚本按约定不产生任何 LLM 调用。它们的旧 facts 原样留着。
-  if (!g.appid) {
+  // 本脚本按约定不产生任何 LLM 调用。
+  // 例外：facts 里是**老口径 B 站串**的，Steam 部分原样保留，只把 B 站那段换成新口径。
+  if (!g.appid && !g.legacy && !freshBili) {
     skipped++;
     continue;
   }
   let steam = '';
-  try {
-    const f = await lookupGame(name, { appid: g.appid });
-    steam = factsLine(f);
-  } catch (e) {
-    console.log(`[steam] ${name}：${e instanceof Error ? e.message : String(e)}`);
+  if (g.appid) {
+    try {
+      const f = await lookupGame(name, { appid: g.appid });
+      steam = factsLine(f);
+    } catch (e) {
+      console.log(`[steam] ${name}：${e instanceof Error ? e.message : String(e)}`);
+    }
+  } else {
+    steam = g.oldSteam;
   }
   let bili = '';
   try {
-    const h = await biliHeatFor(name);
+    const h = await biliHeatFor(name, { fresh: freshBili });
     if (h && h.top.length) bili = biliLine(h, name);
   } catch {
     /* B 站查不到就不写这一段 */

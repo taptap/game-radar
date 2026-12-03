@@ -9,6 +9,7 @@ import { titleKey, urlKey, jaccard, similarity } from '../src/db.ts';
 import { prefilter } from '../src/score.ts';
 import { fillTemplate } from '../src/adapters.ts';
 import { looksSame } from '../src/steam.ts';
+import { matchAnchors, titleMatches } from '../src/bili.ts';
 
 let pass = 0;
 let fail = 0;
@@ -120,7 +121,17 @@ ok('前缀不是同一款', !looksSame('The Expanse: Osiris Reborn', 'The Expans
 ok('Demo/原声/DLC 不算本体', !looksSame('Starhand', 'Starhand Demo')
   && !looksSame("Baldur's Gate 3", "Baldur's Gate 3 - Digital Deluxe Edition DLC"));
 
-console.log('\n[9] stripHtml');
+console.log('\n[9] B站相关性（多词英文名不能只靠一个词命中）');
+ok('Legend Dary 要两个词', titleMatches(matchAnchors('Legend Dary'), 'Legend Dary 预告片')
+  && !titleMatches(matchAnchors('Legend Dary'), '【音乐】Legend of the Galactic Heroes'));
+ok('Ricochet: Moonlit Gardens 要 ricochet+moonlit',
+  titleMatches(matchAnchors('Ricochet: Moonlit Gardens'), 'Ricochet Moonlit Gardens 实机')
+  && !titleMatches(matchAnchors('Ricochet: Moonlit Gardens'), 'Moonlit 钢琴曲'));
+ok('整串连写也算', titleMatches(matchAnchors('Ricochet: Moonlit Gardens'), 'ricochetmoonlitgardens 试玩'));
+ok('中文副标题命中任一段即可', titleMatches(matchAnchors('全军出鸡：鸡械绿洲自走棋'), '全军出鸡 试玩'));
+ok('冠词不参与判定', matchAnchors('The Clues').length === 1);
+
+console.log('\n[10] stripHtml');
 ok('去脚本', stripHtml('<script>evil()</script>正文') === '正文');
 
 console.log(`\n${fail === 0 ? '全部通过' : '有失败'}：${pass} 通过 / ${fail

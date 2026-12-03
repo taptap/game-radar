@@ -110,7 +110,10 @@ jobs:
       # 池子才不会一直被「Steam 未检索到」困住。纯网络请求，不调模型。
       - name: 刷新游戏外部事实（Steam + B站）
         working-directory: app
-        run: node --disable-warning=ExperimentalWarning scripts/refresh-game-facts.mjs --days=14 --min=40
+        # 连 B 站热度一起强制重查（绕过 24 小时缓存）：相关性匹配改过之后，
+        # 缓存里由「单关键词撞词」算出来的播放量必须整体作废，否则池子还会拿着旧脏数据。
+        # 每天两轮、每轮百来个游戏，纯网络请求，不调模型。
+        run: node --disable-warning=ExperimentalWarning scripts/refresh-game-facts.mjs --days=14 --min=40 --bili=fresh
 
       - name: 导出静态数据
         working-directory: app

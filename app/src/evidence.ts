@@ -52,14 +52,11 @@ export function parseEvidence(facts?: string | null): Evidence {
   }
   const rt = t.match(/好评率(?:约)?[：:\s]*([\d.]+)\s*%/);
   if (rt) out.rate = Number(rt[1]);
-  // 新口径：B站「近 N 天播放中位数」——不受单条爆款和历史老视频影响。
-  // 老 facts 里是「头部 5 条合计 X 万播放」，兼容读一下，等重打分自然替换掉。
+  // 只认「近 N 天播放中位数」。老 facts 的「头部 5 条合计 X 万播放」是**历史累积播放**，
+  // 一条三年前的爆款就能让它虚高（黑神话：钟馗 4646.9 万 → 实际近月中位数 0.5 万），
+  // 拿它当中位数等于让老视频冒充当下热度，所以这类旧串一律不采信，等 refresh 刷成新口径。
   const md = t.match(/播放中位数\s*([\d.]+)\s*万/);
   if (md) out.plays = Number(md[1]);
-  else {
-    const pl = t.match(/合计\s*([\d.]+)\s*万播放/);
-    if (pl) out.plays = Number(pl[1]);
-  }
   const ag = t.match(/已上线\s*(\d+)\s*天/);
   if (ag) out.ageDays = Number(ag[1]);
   return out;
