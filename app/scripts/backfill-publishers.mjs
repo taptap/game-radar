@@ -26,6 +26,8 @@ const limit = Number(arg('limit', '400'));
 const gapMs = Number(arg('gap', '700'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 空数组 `"publishers":[]` 也要算「没有」——老代码写进去过空数组，
+// 只判断 key 是否存在会把它当成已有数据，于是永远补不上。
 const hasPublishers = (metaJson) => /"publishers"\s*:\s*\[\s*"/.test(String(metaJson ?? ''));
 
 // 注意：筛选必须写进 SQL。先按 last_at 取最近 N 行再过滤，会漏掉「很久没被碰过」的老记录——
@@ -33,10 +35,10 @@ const hasPublishers = (metaJson) => /"publishers"\s*:\s*\[\s*"/.test(String(meta
 const rows = q(
   `SELECT name, steam_appid, meta_json FROM games
    WHERE steam_appid IS NOT NULL AND steam_appid != ''
-     AND (meta_json IS NULL OR meta_json NOT LIKE '%"publishers"%')
+     AND (meta_json IS NULL OR meta_json NOT LIKE '%"publishers":["%')
    ORDER BY last_at DESC`,
   ...[]
-).filter((r) => /^\d+$/.test(String(r.steam_appid)));
+).filter((r) => /^\d+$/.test(String(r.steam_appid)) && !hasPublishers(r.meta_json));
 
 const todo = rows.slice(0, limit);
 console.log(`待补发行商 ${rows.length} 款，本轮处理 ${todo.length} 款`);
