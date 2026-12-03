@@ -62,7 +62,15 @@ const need = rows.filter((r) => {
 /** 按游戏名归并：同一款有多条新闻时，一次查询写回多条。 */
 const byName = new Map();
 for (const r of need) {
-  const name = (r.game_name || r.game_name_alt || '').trim();
+  // 名字来源按可靠度降级：预筛给的 > facts 里已确认过的 Steam 页名 > 放弃。
+  // 必须保留 facts 这一层：大量首发/黑马条目没被预筛给出 game_name，
+  // 直接 continue 会让它们永远拿不到新版 B 站事实，池子里那串「头部 N 条合计」也永远洗不掉。
+  const name = (
+    r.game_name
+    || r.game_name_alt
+    || /Steam 页面为《(.+?)》/.exec(r.facts || '')?.[1]
+    || ''
+  ).trim();
   if (!name) continue;
   const legacy = LEGACY_BILI.test(r.facts || '');
   if (!byName.has(name)) byName.set(name, { appid: null, ids: [], legacy: false, oldSteam: '' });
