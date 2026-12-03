@@ -61,6 +61,10 @@ export function buildGameFocus(limit = 4, hype?: Map<string, HypeHit>) {
   // 同一个作品可能进焦点却不进池，或者反过来。现在只留一条路径。
   const all = board('game', { days: 14, limit: 400, onlyPassing: false });
   const pools = buildPools(all, { growth: growthMap(), hype }, watchAppids());
+  // 临时诊断：确认发行商有没有从 games 表带到池子里（查清后删掉）
+  for (const e of [...pools.upcoming, ...pools.launch, ...pools.surge].slice(0, 8)) {
+    console.log(`  [pub] ${(e.games[0] || e.title).slice(0, 24)} appid=${e.appid} pubs=${JSON.stringify(e.publishers ?? [])} score=${e.stage_score ?? e.total}`);
+  }
   const picked = [...pools.upcoming, ...pools.launch, ...pools.surge].slice(0, limit);
   return picked.map((e) => ({ ...e, why: e.pool_why, total: e.stage_score ?? e.total, pass: true }));
 }
