@@ -21,7 +21,7 @@ for (const r of rising({ days: 7, minReviews: 1, limit: 2000 })) {
   if (r.appid && Number.isFinite(r.ratio)) growth.set(Number(r.appid), Number(r.ratio));
 }
 
-const all = board('game', { days, limit: 400, onlyPassing: false });
+const all = board('game', { days, limit: 400, onlyPassing: false, ignoreWindow: true });
 console.log(`board(${days} 天) 候选 ${all.length} 条`);
 for (const id of ids) {
   const e = all.find((x) => x.item_id === id);
