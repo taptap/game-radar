@@ -10,6 +10,7 @@ import { prefilter } from '../src/score.ts';
 import { fillTemplate } from '../src/adapters.ts';
 import { looksSame } from '../src/steam.ts';
 import { matchAnchors, titleMatches } from '../src/bili.ts';
+import { parseEvidence, stripLegacyFacts } from '../src/evidence.ts';
 
 let pass = 0;
 let fail = 0;
@@ -131,7 +132,14 @@ ok('整串连写也算', titleMatches(matchAnchors('Ricochet: Moonlit Gardens'),
 ok('中文副标题命中任一段即可', titleMatches(matchAnchors('全军出鸡：鸡械绿洲自走棋'), '全军出鸡 试玩'));
 ok('冠词不参与判定', matchAnchors('The Clues').length === 1);
 
-console.log('\n[10] stripHtml');
+console.log('\n[10] 旧口径 B 站事实（历史合计不能当中位数）');
+ok('旧串不算播放中位数', parseEvidence('外部事实：B站站内搜索：头部 5 条视频合计 52.1 万播放').plays == null);
+ok('新串才算', parseEvidence('外部事实：B站近 14 天 4 条相关视频，播放中位数 1.5 万').plays === 1.5);
+ok('展示前剥掉旧串', stripLegacyFacts('外部事实：Steam 页面为《A》；状态：尚未发售（页面显示即将推出）｜B站站内搜索：头部 5 条视频合计 52.1 万播放')
+  === '外部事实：Steam 页面为《A》；状态：尚未发售（页面显示即将推出）');
+ok('没有旧串不动原值', stripLegacyFacts('外部事实：B站近 14 天 3 条相关视频，播放中位数 2.1 万').includes('播放中位数'));
+
+console.log('\n[11] stripHtml');
 ok('去脚本', stripHtml('<script>evil()</script>正文') === '正文');
 
 console.log(`\n${fail === 0 ? '全部通过' : '有失败'}：${pass} 通过 / ${fail

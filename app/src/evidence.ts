@@ -38,6 +38,22 @@ const num = (v: unknown): number | null => {
 const clamp = (v: number, lo = 0, hi = 1): number => (v < lo ? lo : v > hi ? hi : v);
 
 /** 从 facts 文本里抠出可数的证据。facts 是我们自己拼的，格式稳定。 */
+/**
+ * 旧口径的 B 站事实串：`B站站内搜索：头部 5 条视频合计 52.1 万播放`。
+ * 那是「头部 5 条合计」的历史累积，既会被音乐/新闻撞词（Legend Dary 匹配到一首歌），
+ * 又拿三年积累冒充当下热度。现在只有「近 14 天 N 条 + 播放中位数」才算数。
+ *
+ * 这个函数用于**展示前的最后一道兜底**：窗口里某款游戏的最新稿已经把分数重打了，
+ * 但 board 展示的可能是这款游戏更早那条打分记录，那个 facts 里还留着旧串。
+ * 与其让编辑在抽屉里看到一串莫名其妙的播放量，不如直接不显示。
+ */
+export function stripLegacyFacts(facts?: string | null): string | null {
+  if (!facts) return facts ?? null;
+  if (!/B站站内搜索：头部/.test(facts)) return facts;
+  const kept = facts.split('｜').filter((p) => !/B站站内搜索：头部/.test(p));
+  return kept.length ? kept.join('｜') : null;
+}
+
 export function parseEvidence(facts?: string | null): Evidence {
   const t = String(facts ?? '');
   const out: Evidence = {};

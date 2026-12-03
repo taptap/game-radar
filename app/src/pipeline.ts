@@ -1,6 +1,6 @@
 import { exec, log, nowIso, q } from './db.ts';
 import { prefilter, scoreItem, thresholdFor } from './score.ts';
-import { evidenceScore, parseEvidence } from './evidence.ts';
+import { evidenceScore, parseEvidence, stripLegacyFacts } from './evidence.ts';
 import { BudgetExceeded, stats } from './llm.ts';
 import { hasLlm, llmConfig } from './config.ts';
 import { PRESCREEN_CUTOFF, passesHotGate } from './prescreen.ts';
@@ -407,6 +407,7 @@ export function board(
     const quality = parsedAxes.find((a) => a.key === 'quality')?.score ?? 0;
     out.push({
       ...rest,
+      facts: stripLegacyFacts(rest.facts),
       quality,
       games: games_json ? (JSON.parse(games_json) as string[]) : [],
       axes: parsedAxes,
