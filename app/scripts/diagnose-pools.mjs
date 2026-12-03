@@ -43,6 +43,10 @@ for (const id of ids) {
         WHERE i.id = ?`,
       id
     )[0];
+    if (info?.key) {
+      const same = all.filter((x) => x.game_key === info.key || (x.games && x.games[0] === info.key));
+      console.log(`   ↳ 同名作品在 board 里的行：${same.length ? same.map((x) => `${x.item_id}(total ${x.total})`).join(', ') : '无'}`);
+    }
     console.log(
       `- ${id}: 不在 board 窗口内｜key=${info?.key} published=${info?.published_at} gname=${info?.gname} coming=${info?.coming} rel=${info?.rel} related=${info?.related} topic_only=${info?.topic_only} dup=${info?.is_dup} score=${info?.has_score} win_ok=${info?.win_ok}`
     );
