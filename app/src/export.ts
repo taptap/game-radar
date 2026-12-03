@@ -88,7 +88,12 @@ export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number
     for (const radar of ['topic', 'game'] as Radar[]) {
       // 导出时把「没过门槛」的也带上，并算好 pass，让网页自己决定收不收。
       // 否则作品队列常常只有两三条，看着像坏了。
-      const all = board(radar, { days, limit: 400, onlyPassing: false });
+      // 重点游戏按「作品」建池：忽略稿子时间窗，否则三个月前写过、但明年才发售的
+      // 作品会被时间窗切掉，抢跑池就空了。选题仍然按发布时间看。
+      const all =
+        radar === 'game'
+          ? board('game', { days, limit: 5000, onlyPassing: false, ignoreWindow: true })
+          : board('topic', { days, limit: 400, onlyPassing: false });
       const isWatch = (e: { appid?: number | null }) => !!e.appid && watch.has(String(e.appid));
 
       let entries: Array<Record<string, unknown>>;
