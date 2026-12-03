@@ -489,6 +489,12 @@ export function board(
           const pubs = byAppid.get(String(e.appid));
           if (pubs && pubs.length) e.publishers = pubs;
         }
+        // 临时诊断：看「有 appid 但没发行商」到底是 meta 里没有，还是解析没进去
+        for (const e of needPub.slice(0, 5)) {
+          const key = e.game_key || e.games[0];
+          const raw = key ? byName.get(key)?.meta_json ?? null : null;
+          console.log(`  [pubmiss] ${String(key).slice(0, 20)} appid=${e.appid} rowFound=${!!raw} keyInMeta=${raw ? /"publishers"/.test(raw) : false}`);
+        }
       }
     }
   }
