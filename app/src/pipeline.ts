@@ -167,7 +167,17 @@ export async function scorePending(
             // 靠中文 storesearch 永远搜不到英文名，但它自己的 URL 里就写着 3144010。
             const urlAppid =
               /store\.steampowered\.com\/app\/(\d+)/i.exec(`${row.url} ${row.summary ?? ''}`)?.[1] ?? null;
-            let f = await lookupGame(row.game_name, { context: ctx, appid: urlAppid });
+            // 重打分时会重新查一遍 Steam。名字匹配是字面匹配，同一款游戏这次可能就搜不到了
+            // （《Stranger Than Heaven》在国区商店叫别的名字），查不到就会把「尚未发售」
+            // 写成「Steam 未检索到」，抢跑池立刻把它踢出去。所以先看库里有没有已知 appid，
+            // 有就直接按 appid 查，不走名字搜索。
+            const known = q<{ steam_appid: string | null }>(
+              `SELECT steam_appid FROM games WHERE (name = ? OR name_cn = ?) AND steam_appid IS NOT NULL LIMIT 1`,
+              row.game_name,
+              row.game_name
+            )[0]?.steam_appid;
+            const appidHint = urlAppid ?? (known && /^\d+$/.test(known) ? known : null);
+            let f = await lookupGame(row.game_name, { context: ctx, appid: appidHint });
             // 中文名在 Steam 上搜不到时，用预筛给的英文原名再试一次
             // （「杀戮尖塔2」在商店里就叫「Slay the Spire 2」，中文名搜是 0 结果）。
             if (!f.appid && row.game_alt && row.game_alt !== row.game_name) {
@@ -194,6 +204,32 @@ export async function scorePending(
           log(`[bili] ${row.game_name} 查询失败：${e instanceof Error ? e.message : String(e)}`);
         }
         facts = parts.filter(Boolean).join('｜') || null;
+        // 重打分/定向重打时，Steam 榜单那一段有可能这次没拿到（接口抽风或被限流）。
+        // 已有记录里如果有，就补回来——一个「愿望单第 34 名」往往是抢跑池唯一的准入证据，
+        // 不能因为一次网络抖动就把作品从池子里踢出去。
+        if (facts) {
+          const prev = q<{ facts: string | null }>(
+            `SELECT facts FROM scores WHERE item_id = ? AND radar = 'game'`,
+            row.sid
+          )[0]?.facts;
+          if (prev) {
+            const prevSteam = prev.split('｜').filter((x) => /Steam 页面为《|Steam 未检索到/.test(x));
+            const lostSteam = !/Steam 页面为《/.test(facts) && /Steam 页面为《/.test(prev);
+            // 这一轮查不到、上一轮查得到：保留上一轮的 Steam 段，别把作品从池子里踢出去。
+            if (lostSteam) {
+              facts = facts
+                .split('｜')
+                .filter((x) => !/Steam 未检索到/.test(x))
+                .concat(prevSteam)
+                .join('｜');
+            }
+            for (const seg of prev.split('｜')) {
+              if (/^Steam (?:愿望单|热门即将推出)第 \d+ 名$/.test(seg.trim()) && !facts.includes(seg.trim())) {
+                facts += `｜${seg.trim()}`;
+              }
+            }
+          }
+        }
       }
       // 发现层的硬拦：已经上线 3 天以上、又几乎是零评价或口碑崩的，不值得花一次细评。
       // Steam 新品列表里一大半是这种「上了没人买」的作品，连卡片都撑不起来，
