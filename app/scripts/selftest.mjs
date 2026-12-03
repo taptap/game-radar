@@ -12,6 +12,7 @@ import { looksSame } from '../src/steam.ts';
 import { matchAnchors, titleMatches } from '../src/bili.ts';
 import { HYPE_SEG, hypeSegments, parseHypeRanks } from '../src/steam.ts';
 import { poolOf } from '../src/pools.ts';
+import { isBlockedPublisher, isMajorPublisher } from '../src/config.ts';
 import { parseEvidence, stripLegacyFacts } from '../src/evidence.ts';
 
 let pass = 0;
@@ -152,6 +153,30 @@ console.log('\n[抢跑准入] 主路 / 窄口 / Steam 硬指标');
   ok('窄口：3 条 + 垂媒也进抢跑', narrow?.stage === 'upcoming');
   ok('主路仍需中位数 1 万且 2 条', poolOf({ ...base, role: 'platform', source_name: 'Steam 商店',
     facts: base.facts + '｜外部事实：B站近 14 天 3 条相关视频' }) === null);
+}
+
+console.log('\n[发行商分档] 国内巨头硬拦 / 海外大厂降权');
+{
+  const base = {
+    item_id: 2, radar: 'game', total: 60, verdict: '', angle: null, against: null,
+    games: ['某新作'], axes: [], title: '某新作首曝', url: 'https://example.com/y',
+    summary: null, image: null, published_at: new Date().toISOString(),
+    source_name: 'Gematsu', tier: 2, role: 'overseas', event_id: null,
+    facts: '外部事实：Steam 页面为《某新作》；状态：尚未发售（页面显示即将推出）｜Steam 愿望单第 10 名',
+    rank: null, event_heat: null, event_sources: null, scored_at: '', stage_label: '尚未发售',
+  };
+  ok('腾讯自发行不进池', poolOf({ ...base, publishers: ['Tencent'] }) === null);
+  ok('米哈游自发行不进池', poolOf({ ...base, publishers: ['miHoYo'] }) === null);
+  const majorHit = poolOf({ ...base, publishers: ['CAPCOM Co., Ltd.'] });
+  const plainHit = poolOf({ ...base, publishers: ['Some Indie Studio'] });
+  ok('大厂作品仍进池（不硬拦）', majorHit?.stage === 'upcoming');
+  ok('大厂标出「大厂」', /大厂/.test(majorHit?.pool_why || ''));
+  ok('大厂池内分 ×0.8', majorHit != null && plainHit != null
+    && Math.abs(majorHit.stage_score - Math.round(plainHit.stage_score * 0.8)) <= 1);
+  ok('不是大厂就不标', !/大厂/.test(plainHit?.pool_why || ''));
+  ok('公司后缀不影响匹配', isMajorPublisher(['SQUARE ENIX CO., LTD.']) && isMajorPublisher(['Bandai Namco Entertainment']));
+  ok('短名 2K 整词命中', isMajorPublisher(['2K']) && !isMajorPublisher(['K2 Interactive']));
+  ok('没有发行商数据就不拦也不降权', !isBlockedPublisher([]) && !isMajorPublisher(undefined));
 }
 
 console.log('\n[Steam榜单] 官方热门愿望单 / 热门即将推出');

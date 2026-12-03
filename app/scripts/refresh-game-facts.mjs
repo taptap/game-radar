@@ -28,6 +28,8 @@ const biliMode = arg('bili', 'auto');
 // 于是「刷新」反而把本来查到的数据写成没有。默认每个名字之间停 700ms。
 const gapMs = Number(arg('gap', '700'));
 const freshBili = biliMode === 'fresh';
+/** 早间全量轮才补发行商（每个游戏多 1 次商店页请求），午间轻量轮省掉。 */
+const withPublishers = arg('publishers', '') === 'on';
 const APP_RE = /store\.steampowered\.com\/app\/(\d+)/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -108,6 +110,13 @@ if (dry) {
   process.exit(0);
 }
 
+/** games 表的 meta_json 里是否已经存过发行商。 */
+function hasPublishers(name) {
+  const row = q('SELECT meta_json FROM games WHERE name = ?', name)[0];
+  if (!row?.meta_json) return false;
+  return /"publishers"\s*:\s*\[\s*"/.test(String(row.meta_json));
+}
+
 let ok = 0;
 let changed = 0;
 let skipped = 0;
@@ -121,8 +130,11 @@ for (const [name, g] of byName) {
   }
   let steam = '';
   if (g.appid) {
+    // 老记录的 meta 里没有发行商（这个字段后加）。--publishers 时强制重查一次商店页，
+    // 好让分池的大厂降权有数据可用；forced appid 这条路不走名字搜索、不花模型调用。
+    const needPub = withPublishers && !hasPublishers(name);
     try {
-      const f = await lookupGame(name, { appid: g.appid });
+      const f = await lookupGame(name, { appid: g.appid, fresh: needPub });
       steam = factsLine(f);
     } catch (e) {
       console.log(`[steam] ${name}：${e instanceof Error ? e.message : String(e)}`);

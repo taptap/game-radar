@@ -116,6 +116,80 @@ export const GAME_BLOCK_NAMES = String(
   .map((x) => x.trim())
   .filter(Boolean);
 
+/**
+ * 发行商分档。为什么不按「大厂/小厂」一刀切：像《潜水员戴夫》是 Nexon 旗下、但正是
+ * 该去谈的优质中小作品——所以只对「国内必定自发、不可能外放」的极少数做硬拦截，
+ * 海外大型发行商与主机第一方只做轻度降权（池内分 ×0.8），让常规大作退居后排，
+ * 真正的破圈作依然能挤进池子。
+ */
+export const GAME_BLOCK_PUBLISHERS = String(
+  process.env.GAME_BLOCK_PUBLISHERS || 'Tencent,NetEase,HoYoverse,miHoYo'
+)
+  .split(',')
+  .map((x) => x.trim())
+  .filter(Boolean);
+
+export const GAME_MAJOR_PUBLISHERS = String(
+  process.env.GAME_MAJOR_PUBLISHERS ||
+    [
+      'SEGA',
+      'CAPCOM',
+      'Square Enix',
+      'Bandai Namco',
+      'Konami',
+      'Electronic Arts',
+      'Ubisoft',
+      'Activision',
+      'Blizzard',
+      'Bethesda',
+      'Rockstar',
+      '2K',
+      'Warner Bros',
+      'PlayStation',
+      'Sony Interactive',
+      'Xbox Game Studios',
+      'Microsoft',
+      'Nintendo',
+      'Level-5',
+      'FromSoftware',
+      'Nexon',
+    ].join(',')
+)
+  .split(',')
+  .map((x) => x.trim())
+  .filter(Boolean);
+
+/**
+ * 只留字母数字，用来抹平写法差异：「CAPCOM Co., Ltd.」→`capcomcoltd`、
+ * 「LEVEL5 Inc.」→`level5inc`、「SQUARE ENIX CO., LTD.」→`squareenixcoltd`。
+ */
+function publisherKey(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+/** 商店页写的发行商里有没有命中名单（大小写、标点、公司后缀都不影响）。 */
+export function publisherHits(publishers: string[] | null | undefined, list: string[]): boolean {
+  if (!publishers || !publishers.length) return false;
+  const have = publishers.map(publisherKey).filter(Boolean);
+  if (!have.length) return false;
+  return list.some((name) => {
+    const want = publisherKey(name);
+    if (!want) return false;
+    // 「2K」这类两字符的名字只认前缀，免得在别的词里误伤；三个字母以上一律包含匹配。
+    return want.length <= 2 ? have.some((h) => h.startsWith(want)) : have.some((h) => h.includes(want));
+  });
+}
+
+/** 国内巨头自研自发，不进任何池。 */
+export function isBlockedPublisher(publishers: string[] | null | undefined): boolean {
+  return publisherHits(publishers, GAME_BLOCK_PUBLISHERS);
+}
+
+/** 海外大厂：不拦，只在抢跑池里降权。 */
+export function isMajorPublisher(publishers: string[] | null | undefined): boolean {
+  return publisherHits(publishers, GAME_MAJOR_PUBLISHERS);
+}
+
 export const GAME_HARD = {
   /** 上线超过这个天数、又没有近期异动的，不进池（老作品被重新提起不算发现）。 */
   maxAgeDays: Number(process.env.GAME_MAX_AGE_DAYS || 180),

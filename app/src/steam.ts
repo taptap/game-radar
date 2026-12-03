@@ -30,6 +30,11 @@ export interface SteamFacts {
   negative?: number | null;
   /** 在 Steam 官方「最热游玩榜」里的排名（只覆盖 Top 100）。 */
   topRank?: { rank: number; peak: number } | null;
+  /**
+   * 商店页写的发行商（`data.publishers`）。appdetails 本来就在调，顺手存下来零成本，
+   * 目的是让分池能按发行商做大厂降权——不用另发请求，也不用在池子里再猜。
+   */
+  publishers?: string[];
   fetchedAt: string;
 }
 
@@ -173,6 +178,7 @@ async function appDetails(appid: string): Promise<DetailsOut> {
     positive: null as number | null,
     negative: null as number | null,
     topRank: null as { rank: number; peak: number } | null,
+    publishers: [] as string[],
   };
   const r = await politeFetch(`https://store.steampowered.com/api/appdetails?appids=${appid}&cc=cn&l=schinese`);
   if (!r.ok) return out;
@@ -192,6 +198,9 @@ async function appDetails(appid: string): Promise<DetailsOut> {
     // 商店页的截图就是实机画面，比 capsule 封面更能代表游戏本身。
     const shots = (d.screenshots as Array<{ path_thumbnail?: string }> | undefined) ?? [];
     out.shots = shots.map((x) => x.path_thumbnail).filter((x): x is string => !!x).slice(0, 3);
+    // 发行商：分池用它区分「大厂自发行」和「值得去谈的小厂作品」。原本就在同一个响应体里。
+    const pubs = d.publishers;
+    if (Array.isArray(pubs)) out.publishers = pubs.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 4);
   } catch {
     /* 忽略 */
   }

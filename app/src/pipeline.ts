@@ -310,6 +310,8 @@ export interface BoardEntry {
   game_key?: string | null;
   /** 重点游戏专用：Steam appid（用来拼封面图）。 */
   appid?: number | null;
+  /** 重点游戏专用：商店页写的发行商。分池靠它区分大厂自发行与值得去谈的小厂作品。 */
+  publishers?: string[];
   /** 重点游戏专用：Steam 商店页里的实机截图（封面不算，实机才算）。 */
   shot?: string | null;
   /** 重点游戏专用：发布阶段。 */
@@ -464,6 +466,7 @@ export function board(
         e.appid = g?.steam_appid ? Number(g.steam_appid) : null;
         e.stage_label = stageLabelOf(g) ?? stageFromFacts(e.facts);
         e.shot = firstShot(g?.meta_json);
+        e.publishers = publishersOf(g?.meta_json);
       }
     }
   }
@@ -502,6 +505,17 @@ function firstShot(metaJson: string | null | undefined): string | null {
     return Array.isArray(m.shots) && m.shots.length ? m.shots[0] : null;
   } catch {
     return null;
+  }
+}
+
+/** 商店页发行商。老记录没存过就返回空数组——分池那边会当成「未知」，不做降权。 */
+function publishersOf(metaJson: string | null | undefined): string[] {
+  if (!metaJson) return [];
+  try {
+    const m = JSON.parse(metaJson) as { publishers?: unknown };
+    return Array.isArray(m.publishers) ? m.publishers.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
   }
 }
 

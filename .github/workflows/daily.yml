@@ -116,7 +116,9 @@ jobs:
         # 只剩最近两天的候选。差别在 B 站口径——早间强制重查（--bili=fresh），
         # 午间走 24 小时缓存（--bili=auto），否则一轮要多花七八分钟。
         # 纯网络请求，不调模型；脚本里每个名字之间停 700ms，防止 B 站限流把数据洗成空。
-        run: node --disable-warning=ExperimentalWarning scripts/refresh-game-facts.mjs --days=14 --min=40 --bili=${{ env.LIGHT == 'true' && 'auto' || 'fresh' }}
+        # 早间全量轮顺手补发行商（每个游戏多一次商店页请求，forced appid 不走名字搜索、不花模型），
+        # 分池要靠它判断「大厂自发行」；午间轻量轮省掉。
+        run: node --disable-warning=ExperimentalWarning scripts/refresh-game-facts.mjs --days=14 --min=40 --bili=${{ env.LIGHT == 'true' && 'auto' || 'fresh' }} ${{ env.LIGHT == 'true' && '' || '--publishers=on' }}
 
       - name: 导出静态数据
         working-directory: app

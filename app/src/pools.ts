@@ -16,7 +16,7 @@
  * 编辑扫一眼就知道今天有没有货，不用猜「为什么今天一条都没有」。
  */
 
-import { GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS, isAnnualFranchise } from './config.ts';
+import { GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS, isAnnualFranchise, isBlockedPublisher, isMajorPublisher } from './config.ts';
 import { parseEvidence } from './evidence.ts';
 import type { BoardEntry } from './pipeline.ts';
 
@@ -106,6 +106,9 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
   // 名单在 config.GAME_BLOCK_NAMES（可用环境变量覆盖）。以前这张表定义了却没人调用，
   // 于是《上古卷轴6》进了抢跑池第 4 名。
   if (GAME_BLOCK_NAMES.some((x) => labelText.toLowerCase().includes(x.toLowerCase()))) return null;
+  // 国内巨头自研自发：这类作品压根不存在「外放代理」的可能，进池只是占名额。
+  // 只放极少数（腾讯/网易/米哈游），名单见 config.GAME_BLOCK_PUBLISHERS。
+  if (isBlockedPublisher(e.publishers)) return null;
 
   const ev = parseEvidence(e.facts);
   const facts = String(e.facts ?? '');
@@ -168,6 +171,10 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
       { w: 30, v: hypeNorm, has: hasHype },
       { w: 30, v: curated ? 1 : media, has: curated || sources > 0 },
     ]);
+    // 海外大厂不拦、只降权：它们确实在榜上，但「自有人发行」，多半轮不到我们去谈；
+    // 乘 0.8 让常规大作退到后排，真正的破圈作（比如大厂旗下但体量合适的中小作品）仍能进池。
+    const major = isMajorPublisher(e.publishers);
+    const finalScore = major ? score * 0.8 : score;
     const bits: string[] = [];
     if (hype.wish) bits.push(`Steam 愿望单第 ${hype.wish} 名`);
     if (hype.coming) bits.push(`Steam 热门即将推出第 ${hype.coming} 名`);
@@ -176,13 +183,14 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
     if (hasBacking(e)) bits.push('策展/垂媒背书');
     else if (vertical) bits.push(`${e.source_name} 在报`);
     else if (sources > 0) bits.push(`${sources} 家媒体在说`);
+    if (major) bits.push('大厂');
     // 名次写进 facts：卡片详情抽屉、日报、周报都直接读 facts，不必再各自查一次榜
     const withHype = [facts, ...bits.filter((b) => b.startsWith('Steam '))].filter(Boolean).join('｜');
     return {
       ...e,
       facts: withHype,
       stage: 'upcoming',
-      stage_score: Math.round(score),
+      stage_score: Math.round(finalScore),
       pool_why: bits.join('；') || '未发售',
     };
   }
