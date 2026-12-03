@@ -16,7 +16,7 @@
  * 编辑扫一眼就知道今天有没有货，不用猜「为什么今天一条都没有」。
  */
 
-import { GAME_HARD, GAME_POOLS, isAnnualFranchise } from './config.ts';
+import { GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS, isAnnualFranchise } from './config.ts';
 import { parseEvidence } from './evidence.ts';
 import type { BoardEntry } from './pipeline.ts';
 
@@ -93,6 +93,10 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
   // 年货换皮：每年一作的体育/竞速/舞蹈授权作，不是「发掘」对象。
   // 不按发行商拦——大厂的全新 IP 仍然要进来。
   if (isAnnualFranchise(labelText)) return null;
+  // 大 IP 白名单：这些作品不需要我们去「发掘」——自有人发行、也轮不到我们谈。
+  // 名单在 config.GAME_BLOCK_NAMES（可用环境变量覆盖）。以前这张表定义了却没人调用，
+  // 于是《上古卷轴6》进了抢跑池第 4 名。
+  if (GAME_BLOCK_NAMES.some((x) => labelText.toLowerCase().includes(x.toLowerCase()))) return null;
 
   const ev = parseEvidence(e.facts);
   const facts = String(e.facts ?? '');
@@ -115,11 +119,21 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
   const rateNorm = rate == null ? 0.5 : clamp((rate - 60) / 35);
 
   if (upcoming) {
-    // 抢跑：还没有评价，只能看「国内有没有人在聊」和「有没有背书」。
+    // 「Steam 查不到」不等于「还没发售」。
+    // Baby Steps 在国区商店叫《一步一脚印》，按英文名搜是 0 条，于是被当成未发售，
+    // 在抢跑池霸榜一个多月——实际它已经上线 436 天。Prší 更直接：它根本不是 Steam 游戏，
+    // B 站那 5.3 万「播放」是别人标题里的 PR 剪辑。
+    // 所以抢跑池只收「Steam 页面明确标着即将推出」的作品；查不到 appid 的留在候选池观察。
+    const steamKnown = /Steam 页面为《/.test(facts);
+    const steComing = /尚未发售（页面显示即将推出）/.test(facts);
+    if (!steamKnown || !steComing) return null;
+    // 抢跑：还没有评价，只能看「国内有没有人在聊」。
     // 光有「B 站有 N 条」不算——搜索只取前 5 条，条数很容易撞满，得看中位数。
-    // 只有「国内有人在聊」还不够——热度能靠大 IP 自带，必须还有一家垂媒/策展背书，
-    // 或者至少两家在说。否则大厂手游的量产预热会把这一池占满。
-    if (median < 1 || !(sources >= 2 || hasBacking(e))) return null;
+    // 门槛就一条：B 站近 14 天播放中位数 ≥1 万。
+    // 以前还要求「≥2 家媒体在说或有策展背书」，但 event_sources 对没有事件的条目恒为空，
+    // 实际只剩 IGF/Wholesome 背书一条路——2026-12-03 那天硬是筛成 0 条，
+    // 而《叫魂》《全军出鸡》这些正中编辑部 Slack 标杆的作品就卡在这里。
+    if (median < 1) return null;
     // facts 里没有发售日 ≠ 还没上线：也可能是打分时 Steam 没查到（Queen's Domain 那种），
     // 而 games 表今天已经同步到「上线 N 天」。这种「实际已发售、只是分数过期」的作品
     // 不该占抢跑名额——抢跑要的是真的还没上市、我们去要 build 的标的。
@@ -247,7 +261,9 @@ export function buildPools(entries: PooledEntry[], input: PoolInput = {}, watch?
       if (watch && e.appid && watch.has(String(e.appid))) watchList.push(e);
       continue;
     }
-    const key = `${pooled.stage}|${normName(pooled)}`;
+    // 有 appid 就按 appid 归并：同一个游戏的两条记录（《Usagi Shima》和《兔兔岛》）
+    // 中文名不同、归一化后也不相等，只有 appid 能证明它们是同一款。
+    const key = `${pooled.stage}|${pooled.appid ? `appid:${pooled.appid}` : `name:${normName(pooled)}`}`;
     const prev = best.get(key);
     if (!prev || (pooled.stage_score ?? 0) > (prev.stage_score ?? 0)) best.set(key, pooled);
     else prev.also = (prev.also ?? 1) + 1;

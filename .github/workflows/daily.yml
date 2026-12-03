@@ -105,6 +105,13 @@ jobs:
           CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
         run: node --disable-warning=ExperimentalWarning src/cli.ts run ${{ env.LIGHT == 'true' && '--mode=light' || '' }}
 
+      # facts 是打分那一刻写进库的字符串，池子读的是它。Steam 当时没查到、
+      # 后来 games 表补上了 appid，facts 也不会自己变——每天重刷一遍近两周的高分条目，
+      # 池子才不会一直被「Steam 未检索到」困住。纯网络请求，不调模型。
+      - name: 刷新游戏外部事实（Steam + B站）
+        working-directory: app
+        run: node --disable-warning=ExperimentalWarning scripts/refresh-game-facts.mjs --days=14 --min=40
+
       - name: 导出静态数据
         working-directory: app
         run: node --disable-warning=ExperimentalWarning src/cli.ts export

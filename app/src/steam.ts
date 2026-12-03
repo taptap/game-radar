@@ -125,10 +125,20 @@ async function searchApp(name: string): Promise<{ appid: string; name: string } 
     }
   }
   const uniq = [...new Set(queries)].filter((x) => x.length >= 2);
+  // 纯拉丁名（Baby Steps / Sol Cesto）在国区商店常只挂中文名，schinese 搜是 0 条。
+  // 再补一次 english 搜索并过同一道 looksSame，避免「国区改了中文名」直接漏匹配。
+  // 中文名不补 english：中文词丢进英文索引只会捞回无关结果。
+  const latinOnly = /^[\x20-\x7e]+$/.test(name);
   for (const q of uniq) {
     const hits = await searchRaw(q);
     for (const it of hits) {
       if (looksSame(name, it.name)) return { appid: it.appid, name: it.name };
+    }
+    if (latinOnly) {
+      const en = await searchRaw(q, 'english');
+      for (const it of en) {
+        if (looksSame(name, it.name)) return { appid: it.appid, name: it.name };
+      }
     }
   }
   return null;
@@ -147,8 +157,12 @@ async function searchRaw(term: string, lang: 'schinese' | 'english' = 'schinese'
   }
 }
 
-async function appDetails(appid: string): Promise<Omit<SteamFacts, 'query' | 'matched' | 'appid' | 'fetchedAt'>> {
+/** appDetails 比 SteamFacts 多带一个商店页显示名，用来给「按链接直查」的条目补 matched。 */
+type DetailsOut = Omit<SteamFacts, 'query' | 'matched' | 'appid' | 'fetchedAt'> & { storeName: string | null };
+
+async function appDetails(appid: string): Promise<DetailsOut> {
   const out = {
+    storeName: null as string | null,
     releaseDate: null as string | null,
     comingSoon: false,
     reviews: null as number | null,
@@ -166,6 +180,8 @@ async function appDetails(appid: string): Promise<Omit<SteamFacts, 'query' | 'ma
     const parsed = JSON.parse(r.body) as Record<string, { success?: boolean; data?: Record<string, unknown> }>;
     const d = parsed[appid]?.data;
     if (!d) return out;
+    // 商店页显示名：把链接里的 appid 直接查回来时，用它当 matched（中文区就是中文名）
+    if (typeof d.name === 'string' && d.name.trim()) out.storeName = d.name.trim();
     const rd = (d.release_date ?? {}) as { date?: string; coming_soon?: boolean };
     out.comingSoon = Boolean(rd.coming_soon);
     if (rd.date && !out.comingSoon) out.releaseDate = parseRelease(rd.date);
@@ -431,23 +447,33 @@ async function searchByModel(name: string, context?: string): Promise<{ appid: s
   }
 }
 
-export async function lookupGame(name: string, opts: { fresh?: boolean; context?: string } = {}): Promise<SteamFacts> {
+export async function lookupGame(
+  name: string,
+  opts: { fresh?: boolean; context?: string; appid?: string | null } = {}
+): Promise<SteamFacts> {
+  // 链接里已经带着 appid 的，直接按 appid 查商店页——不走名字搜索，更不花模型调用。
+  // 这条通道零误判：同名游戏、国区改名、英文名对不上中文名，全都不再影响结果。
+  const forced =
+    typeof opts.appid === 'string' && /^\d+$/.test(opts.appid.trim()) ? opts.appid.trim() : null;
   const cached = q<{ steam_appid: string | null; meta_json: string | null; last_at: string | null }>(
     'SELECT steam_appid, meta_json, last_at FROM games WHERE name = ?',
     name
   )[0];
   // 只缓存「查到了」的结果。查不到的要每次重试——名字匹配规则会改，
   // 中文名/副标题对不上是常态，把失败也缓存 14 天等于把错判固化了。
-  if (cached && !opts.fresh && cached.last_at && cached.steam_appid) {
+  // 带 appid 进来的，只有缓存里的 appid 和它一致才能复用（别名缓存里可能是另一个版本）。
+  if (cached && !opts.fresh && cached.last_at && cached.steam_appid && (!forced || cached.steam_appid === forced)) {
     const age = Date.now() - new Date(cached.last_at).getTime();
     if (age < CACHE_DAYS * 86_400_000) {
       const meta = cached.meta_json ? (JSON.parse(cached.meta_json) as SteamFacts) : null;
-      if (meta) return meta;
+      // meta 可能是「当时没查到」的结论（appid 为空），而 games.steam_appid 后来被补上了。
+      // 这种过期结论不能直接复用，否则 facts 会一直停在「Steam 未检索到」。
+      if (meta && meta.appid && (!forced || meta.appid === forced)) return meta;
     }
   }
 
   const now = new Date().toISOString();
-  let hit = await searchApp(name);
+  let hit: { appid: string; name: string } | null = forced ? { appid: forced, name } : await searchApp(name);
   if (!hit && opts.context) hit = await searchByContext(opts.context);
   if (!hit && !opts.fresh) {
     // 先看别名缓存（30 天命中 / 7 天确认失败），再考虑花模型调用。
@@ -458,8 +484,18 @@ export async function lookupGame(name: string, opts: { fresh?: boolean; context?
   } else if (!hit) {
     hit = await searchByModel(name, opts.context);
   }
-  const facts: SteamFacts = hit
-    ? { query: name, matched: hit.name, appid: hit.appid, ...(await appDetails(hit.appid)), fetchedAt: now }
+  const details = hit ? await appDetails(hit.appid) : null;
+  // storeName 只是给 matched 用的，不写进 SteamFacts（否则会跟着 meta_json 进库）
+  const { storeName: pickedName, ...rest } = details ?? ({} as DetailsOut);
+  const facts: SteamFacts = hit && details
+    ? {
+        query: name,
+        // 按链接查回来时用商店页显示名，这样「Usagi Shima」会记成国区名《兔兔岛》
+        matched: (forced && pickedName) || hit.name,
+        appid: hit.appid,
+        ...rest,
+        fetchedAt: now,
+      }
     : { query: name, matched: null, appid: null, releaseDate: null, comingSoon: false, reviews: null, priceYuan: null, fetchedAt: now };
 
   q(

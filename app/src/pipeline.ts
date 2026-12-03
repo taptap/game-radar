@@ -147,11 +147,17 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
           try {
             // context 让查询能从正文里抠英文名去搜（「杀戮尖塔2」在 Steam 上叫 Slay the Spire 2）
             const ctx = `${row.title} ${row.summary ?? ''}`;
-            let f = await lookupGame(row.game_name, { context: ctx });
+            // 条目链接本身就是 Steam 商店页的（Wholesome 这类策展源专抽商店链接，
+            // 也有不少媒体稿直接在正文里贴商店地址），直接拿 appid 查商店页——
+            // 跳过名字匹配。反例：《Usagi Shima》在国区商店叫《兔兔岛》，
+            // 靠中文 storesearch 永远搜不到英文名，但它自己的 URL 里就写着 3144010。
+            const urlAppid =
+              /store\.steampowered\.com\/app\/(\d+)/i.exec(`${row.url} ${row.summary ?? ''}`)?.[1] ?? null;
+            let f = await lookupGame(row.game_name, { context: ctx, appid: urlAppid });
             // 中文名在 Steam 上搜不到时，用预筛给的英文原名再试一次
             // （「杀戮尖塔2」在商店里就叫「Slay the Spire 2」，中文名搜是 0 结果）。
             if (!f.appid && row.game_alt && row.game_alt !== row.game_name) {
-              const alt = await lookupGame(row.game_alt, { context: ctx });
+              const alt = await lookupGame(row.game_alt, { context: ctx, appid: urlAppid });
               if (alt.appid) f = alt;
             }
             parts.push(factsLine(f));

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-02T13:19:45.679Z",
+  "updatedAt": "2026-12-03T06:12:00.761Z",
   "note": "信源配置。改这里不用改代码。tier 3=一手官方，2=准一手，1=二手聚合。格式说明见 docs/sources.md",
   "sources": [
     {
@@ -264,7 +264,6 @@
         "title": "<em>([\\s\\S]*?)</em>",
         "link": "href=\"(/entry/[^\"]+)\"",
         "summary": "</em></a>\\s*\\(([\\s\\S]*?)\\)",
-        "image": "data-src=\"([^\"]+)\"",
         "urlPrefix": "https://igf.com"
       },
       "note": "当期名单（页面标题 2026 Finalists & Winners），不是历史累积：每年 1 月公布入围、3 月 GDC 颁奖后补获奖信息，一年只变 1 次，1440 分钟足够。★ /finalists 已 404（会被重定向到首页 404 壳），必须用 /finalists-and-winners/。站是服务端渲染的 Informa SiteBuilder，每个提名是一张 Card（div.Card__Wrapper … </p>），游戏名在 <em>、链接是 /entry/<年>/<slug>，摘要抓括号里的开发/发行商。同一游戏跨多个奖项只保留 1 条（按 /entry 链接去重），所以 49 张卡得到 40 款游戏。没有发布时间——这是名单不是新闻，属正常；不要用抓取时间冒充。"
