@@ -60,7 +60,7 @@ export function buildGameFocus(limit = 4, hype?: Map<string, HypeHit>) {
   // 以前它是另一套由头系统（今天抓到 / 几家在说 / B站播放），和榜单两套逻辑互相打架：
   // 同一个作品可能进焦点却不进池，或者反过来。现在只留一条路径。
   // 重点游戏池按「作品」建，不按「稿子」建：忽略时间窗，只要作品本身还没发售就值得看一眼。
-  const all = board('game', { days: 14, limit: 2000, onlyPassing: false, ignoreWindow: true });
+  const all = board('game', { days: 14, limit: 5000, onlyPassing: false, ignoreWindow: true });
   const pools = buildPools(all, { growth: growthMap(), hype }, watchAppids());
   const picked = [...pools.upcoming, ...pools.launch, ...pools.surge].slice(0, limit);
   return picked.map((e) => ({ ...e, why: e.pool_why, total: e.stage_score ?? e.total, pass: true }));
