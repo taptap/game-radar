@@ -233,6 +233,20 @@
       "adapter": {},
       "note": "2026-12-02 实测 50 条/次，302 到 /feed/category/gaming/（等价）。内容正是「欧美主播翻车、玩家神人操作、社区荒诞事件」，feed 里就带着这类标题。判断偏娱乐向，适合 quirk/reach 高的选题。"
     },
+    {
+      "id": "gematsu",
+      "name": "Gematsu",
+      "role": "overseas",
+      "region": "global",
+      "type": "rss",
+      "url": "https://www.gematsu.com/feed",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 45,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-03 实测 200 / 34KB / 20 条，parseFeed 20/20，标题时间首图齐全、无需 adapter。内容正是海外首曝、Steam 页面开放、定档与移植（「Kuro Games announces…」「Zaleste delayed to 2027」）。注意 feed 只给 20 条≈一整天发稿量，间隔必须 ≤60 分钟，这里取 45。"
+    },
 {
       "id": "insider_gaming",
       "name": "Insider Gaming",

@@ -119,7 +119,7 @@ async function main(): Promise<void> {
       // B站发现：UP 主比媒体更早拍到小体量作品，播放量是最早的热度证据
       const r = await importBiliDiscover({
         days: Number(flag('days') ?? 7),
-        minPlays: Number(flag('minplays') ?? 30000),
+        minPlays: Number(flag('minplays') ?? 10000),
         maxItems: Number(flag('limit') ?? 40),
       });
       log(`B站发现完成：视频 ${r.videos} 条，识别游戏名 ${r.named} 个，命中 ${r.resolved} 个，入库 ${r.inserted} 条`);
@@ -248,7 +248,7 @@ async function main(): Promise<void> {
       let bc = { videos: 0, named: 0, resolved: 0, inserted: 0 };
       if (!light) {
         try {
-          bc = await importBiliDiscover({ days: 7, minPlays: 30000, maxItems: 40 });
+          bc = await importBiliDiscover({ days: 7, minPlays: 10000, maxItems: 40 });
         } catch (e) {
           log(`B站发现失败，跳过：${(e as Error).message}`);
         }

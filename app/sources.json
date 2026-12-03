@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-03T06:12:00.761Z",
+  "updatedAt": "2026-12-03T07:48:01.736Z",
   "note": "信源配置。改这里不用改代码。tier 3=一手官方，2=准一手，1=二手聚合。格式说明见 docs/sources.md",
   "sources": [
     {
@@ -827,10 +827,10 @@
       "url": "https://www.gematsu.com/feed",
       "tier": 2,
       "enabled": true,
-      "intervalMin": 60,
+      "intervalMin": 45,
       "headers": {},
       "adapter": {},
-      "note": "本批信噪比最高的媒体源：标题直接就是档期（XX launches March 4, 2027 in Japan），category 带平台(PC/Switch/PS5)和厂商名，适合筛引进线索。单次 20 条。"
+      "note": "2026-12-03 实测 200 / 34KB / 20 条，parseFeed 20/20，标题时间首图齐全、无需 adapter。内容正是海外首曝、Steam 页面开放、定档与移植（「Kuro Games announces…」「Zaleste delayed to 2027」）。注意 feed 只给 20 条≈一整天发稿量，间隔必须 ≤60 分钟，这里取 45。"
     },
     {
       "id": "ign",

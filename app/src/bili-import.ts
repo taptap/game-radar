@@ -93,13 +93,15 @@ export interface BiliImportResult {
 /**
  * 跑一次 B站发现 → 建档。
  * @param opts.days      只看最近几天的视频（默认 7）
- * @param opts.minPlays  播放量下限（默认 30000）
+ * @param opts.minPlays  播放量下限（默认 10000）
+ *                       1 万门槛实测只多 15% 条目（61→70），且仍落在「新游相关」域内，
+ *                       降门槛是为了让「1–3 万播放的首曝/试玩」也能成为抢跑池的早期证据。
  * @param opts.maxItems  最多处理多少条视频（默认 40）
  */
 export async function importBiliDiscover(opts: { days?: number; minPlays?: number; maxItems?: number } = {}): Promise<BiliImportResult> {
   ensureSource();
   const days = opts.days ?? 7;
-  const minPlays = opts.minPlays ?? 30_000;
+  const minPlays = opts.minPlays ?? 10_000;
   const maxItems = opts.maxItems ?? 40;
 
   // 关键词按「小体量作品会出现在哪」来挑：

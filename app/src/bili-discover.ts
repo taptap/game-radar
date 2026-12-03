@@ -618,7 +618,7 @@ export async function discoverVideos(opts: DiscoverOpts = {}): Promise<BiliVideo
 async function collect(opts: DiscoverOpts): Promise<BiliVideo[]> {
   const days = Math.min(Math.max(Math.trunc(opts?.days ?? 7) || 7, 1), 365);
   const perKeyword = Math.min(Math.max(Math.trunc(opts?.perKeyword ?? 20) || 20, 1), 50);
-  const minPlays = Math.max(0, Math.trunc(opts?.minPlays ?? 30_000) || 0);
+  const minPlays = Math.max(0, Math.trunc(opts?.minPlays ?? 10_000) || 0);
   const minDurationSec = Math.max(0, Math.trunc(opts?.minDurationSec ?? 60) || 0);
   const maxItems = Math.min(Math.max(Math.trunc(opts?.maxItems ?? 60) || 60, 1), 200);
 
