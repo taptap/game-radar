@@ -24,8 +24,12 @@ const min = Number(arg('min', '40'));
 // --bili=fresh：连 B 站热度一起强制重查（绕过 games.bili_json 的 24 小时缓存）。
 // 用在「匹配规则刚改过、缓存里全是旧口径脏数据」的时候；日常跑 auto 即可。
 const biliMode = arg('bili', 'auto');
+// B 站接口对连续请求很敏感：几百个名字不喘气地打过去，后半程会静默返回空，
+// 于是「刷新」反而把本来查到的数据写成没有。默认每个名字之间停 700ms。
+const gapMs = Number(arg('gap', '700'));
 const freshBili = biliMode === 'fresh';
 const APP_RE = /store\.steampowered\.com\/app\/(\d+)/i;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const rows = q(
   `SELECT s.item_id, s.total, s.facts, p.game_name, p.game_name_alt, i.url, i.summary, g.steam_appid
@@ -126,6 +130,9 @@ for (const [name, g] of byName) {
   } else {
     steam = g.oldSteam;
   }
+  // 旧 facts 里的 B 站段：老口径（头部合计）是脏的，必须丢；新口径可以先留着兜底。
+  const oldSegs = (g.ids.length ? String(q('SELECT facts FROM scores WHERE item_id = ? AND radar = ?', g.ids[0], 'game')[0]?.facts ?? '') : '').split('｜');
+  const oldBili = oldSegs.find((p) => /B站/.test(p) && !LEGACY_BILI.test(p)) ?? '';
   let bili = '';
   try {
     const h = await biliHeatFor(name, { fresh: freshBili });
@@ -133,6 +140,9 @@ for (const [name, g] of byName) {
   } catch {
     /* B 站查不到就不写这一段 */
   }
+  // 这次没查到（多半是被限流），别把上次查到的好数据覆盖成空。
+  if (!bili && oldBili) bili = oldBili;
+  await sleep(gapMs);
   const facts = [steam, bili].filter(Boolean).join('｜');
   if (!facts) continue;
   ok++;
