@@ -261,6 +261,99 @@ async function mostPlayedRank(appid: string): Promise<{ rank: number; peak: numb
   return topCache?.map.get(appid) ?? null;
 }
 
+/**
+ * Steam 官方「热门愿望单 / 热门即将推出」前 100 名。
+ *
+ * 为什么需要：抢跑池原来是「Steam 明确 comingSoon + B 站近 14 天 ≥2 条且中位数 ≥1 万」。
+ * 但国内没人拍的游戏不等于没人要——《HUNGER》《酒鬼女神的酒诡》都是编辑部从外媒和
+ * 社区里捞出来的，B 站上一条视频都没有。Steam 的愿望单排名是现成的「全球有多少人
+ * 等着它」的硬指标，比我们猜「国内会不会火」可靠。
+ *
+ * 不爬 SteamDB、也不取具体愿望单数字：商店搜索接口自带这两个排序，返回 HTML 里按顺序
+ * 排好前 100 名，整张榜缓存 6 小时（和 mostPlayedRank 一个思路，避免每条游戏都拉一次）。
+ */
+export interface HypeHit {
+  /** 热门愿望单排名（1..100），没上榜为 null。 */
+  wish: number | null;
+  /** 热门即将推出排名（1..100），没上榜为 null。 */
+  coming: number | null;
+}
+
+let hypeCache: { at: number; wish: Map<string, number>; coming: Map<string, number> } | null = null;
+
+/** 把搜索结果 HTML 按出现顺序解析成 appid → 名次（同一 appid 只认第一次出现）。 */
+export function parseHypeRanks(html: string, max = 100): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const chunk of html.split('data-ds-appid="').slice(1)) {
+    const id = /^(\d{3,})/.exec(chunk)?.[1];
+    if (!id || map.has(id)) continue;
+    map.set(id, map.size + 1);
+    if (map.size >= max) break;
+  }
+  return map;
+}
+
+async function loadHype(): Promise<{ wish: Map<string, number>; coming: Map<string, number> } | null> {
+  const now = Date.now();
+  if (hypeCache && now - hypeCache.at < 6 * 3_600_000) return hypeCache;
+  const load = async (filter: string): Promise<Map<string, number> | null> => {
+    try {
+      const r = await politeFetch(
+        `https://store.steampowered.com/search/results/?query&start=0&count=100&filter=${filter}&infinite=1&cc=cn&l=schinese`
+      );
+      if (!r.ok) return null;
+      const d = JSON.parse(r.body) as { results_html?: string };
+      const m = parseHypeRanks(d.results_html ?? '');
+      return m.size ? m : null;
+    } catch {
+      return null;
+    }
+  };
+  const [wish, coming] = await Promise.all([load('popularwishlist'), load('popularcomingsoon')]);
+  if (!wish && !coming) return null;
+  hypeCache = { at: now, wish: wish ?? new Map(), coming: coming ?? new Map() };
+  return hypeCache;
+}
+
+/** 查一个 appid 在两张 Steam 官方榜上的名次；两张都没上榜返回 null。 */
+export async function hypeRank(appid: string | number | null | undefined): Promise<HypeHit | null> {
+  if (appid == null || appid === '') return null;
+  const key = String(appid);
+  if (!/^\d+$/.test(key)) return null;
+  const h = await loadHype();
+  if (!h) return null;
+  const wish = h.wish.get(key) ?? null;
+  const coming = h.coming.get(key) ?? null;
+  return wish || coming ? { wish, coming } : null;
+}
+
+/**
+ * 整张榜一次性给出来（appid → 名次）。
+ *
+ * 导出时用它，就不必为每条游戏单独查一次、也不必把名次写进 facts 缓存——
+ * 榜单本来每 6 小时才变一次，一次拉两张表、上千个 appid 直接查表即可。
+ */
+export async function hypeAll(): Promise<Map<string, HypeHit>> {
+  const out = new Map<string, HypeHit>();
+  const h = await loadHype();
+  if (!h) return out;
+  for (const id of new Set([...h.wish.keys(), ...h.coming.keys()])) {
+    out.set(id, { wish: h.wish.get(id) ?? null, coming: h.coming.get(id) ?? null });
+  }
+  return out;
+}
+
+/** 拼进 facts 的片段（池子按这两个短语回读名次）。 */
+export function hypeSegments(h: HypeHit | null): string[] {
+  const out: string[] = [];
+  if (h?.wish) out.push(`Steam 愿望单第 ${h.wish} 名`);
+  if (h?.coming) out.push(`Steam 热门即将推出第 ${h.coming} 名`);
+  return out;
+}
+
+/** facts 里已有的 Steam 榜单片段（重刷时先剥掉旧的再写新的，免得名次叠成三四个）。 */
+export const HYPE_SEG = /Steam (?:愿望单|热门即将推出)第 \d+ 名/;
+
 /** 查一个游戏名，带库内缓存（14 天）。查不到也缓存，避免每天都去问一遍。 */
 /** 只在标题里真出现过这个名字才去查，避免模型从摘要里抽个词就拉起一次查询。 */
 export function mentionedInTitle(name: string, title: string): boolean {

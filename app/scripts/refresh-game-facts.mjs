@@ -11,7 +11,7 @@
  *   node scripts/refresh-game-facts.mjs --days=30 --min=0
  */
 import { q } from '../src/db.ts';
-import { factsLine, lookupGame } from '../src/steam.ts';
+import { HYPE_SEG, factsLine, hypeRank, hypeSegments, lookupGame } from '../src/steam.ts';
 import { biliHeatFor, biliLine } from '../src/heat.ts';
 
 const arg = (k, d) => {
@@ -128,7 +128,21 @@ for (const [name, g] of byName) {
       console.log(`[steam] ${name}：${e instanceof Error ? e.message : String(e)}`);
     }
   } else {
-    steam = g.oldSteam;
+    // 旧 facts 里可能已经有上一次写进去的 Steam 榜单片段，先剥掉，等下面重新查
+    steam = String(g.oldSteam || '')
+      .split('｜')
+      .filter((p) => !HYPE_SEG.test(p))
+      .join('｜');
+  }
+  // Steam 官方榜单名次（愿望单 / 热门即将推出）：会变，所以每次重刷都重写一遍，
+  // 不进 lookupGame 的 14 天缓存也无所谓——榜单自己有 6 小时缓存，这里只是查表。
+  let hype = '';
+  if (g.appid) {
+    try {
+      hype = hypeSegments(await hypeRank(g.appid)).join('｜');
+    } catch {
+      /* 榜单拿不到就不写这一段 */
+    }
   }
   // 旧 facts 里的 B 站段：老口径（头部合计）是脏的，必须丢；新口径可以先留着兜底。
   const oldSegs = (g.ids.length ? String(q('SELECT facts FROM scores WHERE item_id = ? AND radar = ?', g.ids[0], 'game')[0]?.facts ?? '') : '').split('｜');
@@ -143,7 +157,7 @@ for (const [name, g] of byName) {
   // 这次没查到（多半是被限流），别把上次查到的好数据覆盖成空。
   if (!bili && oldBili) bili = oldBili;
   await sleep(gapMs);
-  const facts = [steam, bili].filter(Boolean).join('｜');
+  const facts = [steam, hype, bili].filter(Boolean).join('｜');
   if (!facts) continue;
   ok++;
   for (const id of g.ids) {

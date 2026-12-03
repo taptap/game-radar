@@ -2,7 +2,7 @@
 import { collect, saveItems } from './collector.ts';
 import { backfillAppids, discoverSteam } from './discover.ts';
 import { importBiliDiscover } from './bili-import.ts';
-import { lookupGame } from './steam.ts';
+import { hypeAll, lookupGame } from './steam.ts';
 import { syncSources, toSourceRow } from './sources.ts';
 import { readFileSync } from 'node:fs';
 import { fetchSource } from './collector.ts';
@@ -276,7 +276,7 @@ async function main(): Promise<void> {
     }
 
     case 'export': {
-      const c = exportStatic();
+      const c = exportStatic(await hypeAll());
       log(`静态数据已导出到 public/data：选题 ${c.topic} 条、作品 ${c.game} 条、热点 ${c.hot} 条、日报 ${c.digests} 份`);
       return;
     }

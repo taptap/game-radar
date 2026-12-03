@@ -10,6 +10,8 @@ import { prefilter } from '../src/score.ts';
 import { fillTemplate } from '../src/adapters.ts';
 import { looksSame } from '../src/steam.ts';
 import { matchAnchors, titleMatches } from '../src/bili.ts';
+import { HYPE_SEG, hypeSegments, parseHypeRanks } from '../src/steam.ts';
+import { poolOf } from '../src/pools.ts';
 import { parseEvidence, stripLegacyFacts } from '../src/evidence.ts';
 
 let pass = 0;
@@ -131,6 +133,41 @@ ok('Ricochet: Moonlit Gardens 要 ricochet+moonlit',
 ok('整串连写也算', titleMatches(matchAnchors('Ricochet: Moonlit Gardens'), 'ricochetmoonlitgardens 试玩'));
 ok('中文副标题命中任一段即可', titleMatches(matchAnchors('全军出鸡：鸡械绿洲自走棋'), '全军出鸡 试玩'));
 ok('冠词不参与判定', matchAnchors('The Clues').length === 1);
+
+console.log('\n[抢跑准入] 主路 / 窄口 / Steam 硬指标');
+{
+  const base = {
+    item_id: 1, radar: 'game', total: 60, verdict: '', angle: null, against: null,
+    games: ['某新作'], axes: [], title: '某新作首曝', url: 'https://example.com/x',
+    summary: null, image: null, published_at: new Date().toISOString(),
+    source_name: 'Gematsu', tier: 2, role: 'overseas', event_id: null,
+    facts: '外部事实：Steam 页面为《某新作》；状态：尚未发售（页面显示即将推出）；累计评价数：无（可能刚上架或无人评价）',
+    rank: null, event_heat: null, event_sources: null, scored_at: '', stage_label: '尚未发售',
+  };
+  const hit = poolOf({ ...base, facts: base.facts + '｜Steam 热门即将推出第 18 名' });
+  ok('命中 Steam 榜，B站零视频也进抢跑', hit?.stage === 'upcoming');
+  ok('pool_why 写出榜单名次', /Steam 热门即将推出第 18 名/.test(hit?.pool_why || ''));
+  ok('没上榜又没热度，不进抢跑', poolOf(base) === null);
+  const narrow = poolOf({ ...base, facts: base.facts + '｜外部事实：B站近 14 天 3 条相关视频' });
+  ok('窄口：3 条 + 垂媒也进抢跑', narrow?.stage === 'upcoming');
+  ok('主路仍需中位数 1 万且 2 条', poolOf({ ...base, role: 'platform', source_name: 'Steam 商店',
+    facts: base.facts + '｜外部事实：B站近 14 天 3 条相关视频' }) === null);
+}
+
+console.log('\n[Steam榜单] 官方热门愿望单 / 热门即将推出');
+{
+  const html = '<a data-ds-appid="111111" href="#"><span class="title">A</span></a>'
+    + '<a data-ds-appid="222222" href="#"><span class="title">B</span></a>'
+    + '<a data-ds-appid="111111" href="#"><span class="title">A</span></a>'
+    + '<a data-ds-appid="333333" href="#"><span class="title">C</span></a>';
+  const m = parseHypeRanks(html);
+  ok('按出现顺序给名次', m.get('111111') === 1 && m.get('222222') === 2 && m.get('333333') === 3);
+  ok('重复 appid 不重排', m.size === 3);
+  ok('片段可回读', hypeSegments({ wish: 12, coming: null }).join('｜') === 'Steam 愿望单第 12 名'
+    && hypeSegments({ wish: null, coming: 5 }).join('｜') === 'Steam 热门即将推出第 5 名');
+  ok('榜单片段能识别', HYPE_SEG.test('Steam 愿望单第 12 名') && HYPE_SEG.test('Steam 热门即将推出第 5 名'));
+  ok('空榜单不写', hypeSegments(null).length === 0);
+}
 
 console.log('\n[10] 旧口径 B 站事实（历史合计不能当中位数）');
 ok('旧串不算播放中位数', parseEvidence('外部事实：B站站内搜索：头部 5 条视频合计 52.1 万播放').plays == null);

@@ -46,6 +46,13 @@ function biliVids(facts: string): number {
   return a ? Number(a[1]) : 0;
 }
 
+/** 从 facts 里读 Steam 官方榜单名次（hot wishlist / popular coming soon 前 100）。 */
+function hypeOf(facts: string): { wish: number | null; coming: number | null } {
+  const w = /Steam 愿望单第 (\d+) 名/.exec(facts);
+  const c = /Steam 热门即将推出第 (\d+) 名/.exec(facts);
+  return { wish: w ? Number(w[1]) : null, coming: c ? Number(c[1]) : null };
+}
+
 /** 策展/垂媒背书：光有商店页不算。 */
 function hasBacking(e: BoardEntry): boolean {
   return /策展|IGF|Wholesome|入围|获奖/i.test(e.source_name || '');
@@ -79,6 +86,11 @@ function poolScore(parts: { w: number; v: number; has: boolean }[], cap = 1.6): 
 export interface PoolInput {
   /** appid → 7 天评价增幅倍数（1.3 = 涨 30%）。没有快照时为空。 */
   growth?: Map<number, number>;
+  /**
+   * appid → Steam 官方榜单名次。导出时一次拉全表传进来，
+   * 比逐条回读 facts 准（facts 是打分那一刻的快照，名次会变）。
+   */
+  hype?: Map<string, { wish: number | null; coming: number | null }>;
 }
 
 /**
@@ -130,11 +142,18 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
     // 以前还要求「≥2 家媒体在说或有策展背书」，但 event_sources 对没有事件的条目恒为空，
     // 实际只剩 IGF/Wholesome 背书一条路——2026-12-03 那天硬是筛成 0 条，
     // 而《叫魂》《全军出鸡》这些正中编辑部 Slack 标杆的作品就卡在这里。
-    if (median < 1) return null;
-    // 再加一道「防单条撞词」：只有 1 条相关视频时，中位数就是那一条的播放量，
-    // 一个偶然同名的视频（歌单/MV/同名新闻）就能把无名小作坊顶到抢跑 #1。
-    // 要求近 14 天游戏区至少 2 条，才算「国内真有人在聊」。
-    if (vids < 2) return null;
+    // 三条并列的准入路，满足任一条即可进抢跑：
+    //   主路：国内真有人在聊（中位数 ≥1 万，且至少 2 条，防单条撞词）
+    //   窄口：国内还没热，但垂媒/策展在推，且社区至少 3 条（允许中位数不到 1 万）
+    //   硬指标：命中 Steam 官方「热门愿望单 / 热门即将推出」前 100——哪怕国内一条视频都没有
+    const hype = (e.appid != null ? input.hype?.get(String(e.appid)) : undefined) ?? hypeOf(facts);
+    const hypeBest = Math.min(hype.wish ?? 999, hype.coming ?? 999);
+    const hasHype = hypeBest <= 100;
+    const vertical = ['media', 'overseas'].includes(String(e.role || ''));
+    const curated = hasBacking(e) || vertical;
+    const mainOk = median >= 1 && vids >= 2;
+    const narrowOk = vids >= 3 && curated;
+    if (!mainOk && !narrowOk && !hasHype) return null;
     // facts 里没有发售日 ≠ 还没上线：也可能是打分时 Steam 没查到（Queen's Domain 那种），
     // 而 games 表今天已经同步到「上线 N 天」。这种「实际已发售、只是分数过期」的作品
     // 不该占抢跑名额——抢跑要的是真的还没上市、我们去要 build 的标的。
@@ -142,17 +161,30 @@ export function poolOf(e: PooledEntry, input: PoolInput = {}): PooledEntry | nul
     // 但国内热度已经上百万的，是 GTA6 这种不需要我们的东西（大厂自发行/第一方独占），
     // 抢跑池要的是「还没人发现、我们有机会去谈」的作品。
     if (median >= 100) return null;
-    const backing = hasBacking(e) ? 1 : media;
+    // Steam 榜单名次越高权重越大：#1 → 1.0，#100 → 0.01
+    const hypeNorm = hasHype ? clamp(1 - (hypeBest - 1) / 100) : 0;
     const score = poolScore([
-      { w: 50, v: bili, has: median != null },
-      { w: 50, v: backing, has: true },
+      { w: 40, v: bili, has: median > 0 },
+      { w: 30, v: hypeNorm, has: hasHype },
+      { w: 30, v: curated ? 1 : media, has: curated || sources > 0 },
     ]);
     const bits: string[] = [];
+    if (hype.wish) bits.push(`Steam 愿望单第 ${hype.wish} 名`);
+    if (hype.coming) bits.push(`Steam 热门即将推出第 ${hype.coming} 名`);
     if (median >= 0.5) bits.push(`B站中位数 ${median} 万播放`);
     else if (vids > 0) bits.push(`B站 ${vids} 条相关`);
     if (hasBacking(e)) bits.push('策展/垂媒背书');
+    else if (vertical) bits.push(`${e.source_name} 在报`);
     else if (sources > 0) bits.push(`${sources} 家媒体在说`);
-    return { ...e, stage: 'upcoming', stage_score: Math.round(score), pool_why: bits.join('；') || '未发售' };
+    // 名次写进 facts：卡片详情抽屉、日报、周报都直接读 facts，不必再各自查一次榜
+    const withHype = [facts, ...bits.filter((b) => b.startsWith('Steam '))].filter(Boolean).join('｜');
+    return {
+      ...e,
+      facts: withHype,
+      stage: 'upcoming',
+      stage_score: Math.round(score),
+      pool_why: bits.join('；') || '未发售',
+    };
   }
 
   const a = age ?? 0;

@@ -4,6 +4,7 @@ import { APP_ROOT } from './config.ts';
 
 import { board } from './pipeline.ts';
 import { buildPools } from './pools.ts';
+import type { HypeHit } from './steam.ts';
 import { rising } from './snapshots.ts';
 import { thresholdFor } from './score.ts';
 import { computeHeat } from './cluster.ts';
@@ -54,12 +55,12 @@ function watchAppids(): Set<string> {
  * 编辑部要的是「今天冒出来什么新标的」，而不是「历史上分最高的是谁」——
  * 后者已经由下面的榜单负责了。
  */
-export function buildGameFocus(limit = 4) {
+export function buildGameFocus(limit = 4, hype?: Map<string, HypeHit>) {
   // 「今日焦点」= 三池里今天最该先看的那几条。
   // 以前它是另一套由头系统（今天抓到 / 几家在说 / B站播放），和榜单两套逻辑互相打架：
   // 同一个作品可能进焦点却不进池，或者反过来。现在只留一条路径。
   const all = board('game', { days: 14, limit: 400, onlyPassing: false });
-  const pools = buildPools(all, { growth: growthMap() }, watchAppids());
+  const pools = buildPools(all, { growth: growthMap(), hype }, watchAppids());
   const picked = [...pools.upcoming, ...pools.launch, ...pools.surge].slice(0, limit);
   return picked.map((e) => ({ ...e, why: e.pool_why, total: e.stage_score ?? e.total, pass: true }));
 }
@@ -73,7 +74,7 @@ function growthMap(): Map<number, number> {
   return map;
 }
 
-export function exportStatic(): Record<string, number> {
+export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number> {
   mkdirSync(OUT, { recursive: true });
 
   const counts: Record<string, number> = {};
@@ -92,7 +93,7 @@ export function exportStatic(): Record<string, number> {
       let entries: Array<Record<string, unknown>>;
       if (radar === 'game') {
         // 重点游戏不再「一张榜按分数排」：分三池，每天各取固定名额（见 src/pools.ts）。
-        const pools = buildPools(all, { growth }, watch);
+        const pools = buildPools(all, { growth, hype }, watch);
         const seen = new Set<number>();
         entries = [...pools.all, ...pools.watch]
           .filter((e) => (seen.has(e.item_id) ? false : (seen.add(e.item_id), true)))
@@ -164,7 +165,7 @@ export function exportStatic(): Record<string, number> {
   // 重点游戏的「今日焦点」：不看分数，按「今天新抓到」排。
   // 编辑部要的是「今天冒出来什么新标的」，而不是「历史上分最高的是谁」——
   // 后者已经由下面的榜单负责了。
-    const gameFocus = buildGameFocus();
+    const gameFocus = buildGameFocus(4, hype);
   write('game-focus.json', gameFocus);
   counts.gameFocus = gameFocus.length;
 

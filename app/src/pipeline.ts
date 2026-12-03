@@ -4,7 +4,7 @@ import { evidenceScore, parseEvidence, stripLegacyFacts } from './evidence.ts';
 import { BudgetExceeded, stats } from './llm.ts';
 import { hasLlm, llmConfig } from './config.ts';
 import { PRESCREEN_CUTOFF, passesHotGate } from './prescreen.ts';
-import { factsLine, lookupGame } from './steam.ts';
+import { factsLine, hypeRank, hypeSegments, lookupGame } from './steam.ts';
 import { biliHeatFor, biliLine } from './heat.ts';
 import type { Radar } from './types.ts';
 
@@ -161,6 +161,13 @@ export async function scorePending(opts: ScoreRunOpts): Promise<{ scored: number
               if (alt.appid) f = alt;
             }
             parts.push(factsLine(f));
+            // Steam 官方榜单（愿望单 / 热门即将推出）前 100 名：
+            // 国内没人拍、但全球一堆人等着它，这是比「B 站有没有视频」更硬的指标。
+            try {
+              if (f.appid) parts.push(...hypeSegments(await hypeRank(f.appid)));
+            } catch {
+              /* 榜单拿不到就算了，不影响主流程 */
+            }
           } catch (e) {
             log(`[steam] ${row.game_name} 查询失败：${e instanceof Error ? e.message : String(e)}`);
           }
