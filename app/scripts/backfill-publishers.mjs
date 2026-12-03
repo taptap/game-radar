@@ -28,13 +28,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const hasPublishers = (metaJson) => /"publishers"\s*:\s*\[\s*"/.test(String(metaJson ?? ''));
 
+// 注意：筛选必须写进 SQL。先按 last_at 取最近 N 行再过滤，会漏掉「很久没被碰过」的老记录——
+// 那些恰恰是最缺 publishers 的，以前就是因为这个才只捞出 30 款。
 const rows = q(
   `SELECT name, steam_appid, meta_json FROM games
    WHERE steam_appid IS NOT NULL AND steam_appid != ''
-   ORDER BY last_at DESC
-   LIMIT ?`,
-  limit * 4
-).filter((r) => !hasPublishers(r.meta_json) && /^\d+$/.test(String(r.steam_appid)));
+     AND (meta_json IS NULL OR meta_json NOT LIKE '%"publishers"%')
+   ORDER BY last_at DESC`,
+  ...[]
+).filter((r) => /^\d+$/.test(String(r.steam_appid)));
 
 const todo = rows.slice(0, limit);
 console.log(`待补发行商 ${rows.length} 款，本轮处理 ${todo.length} 款`);

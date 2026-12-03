@@ -112,7 +112,7 @@ jobs:
         working-directory: app
         # 老记录里没有 publishers，而 lookupGame 有 14 天缓存，只能主动补。
         # 走 forced appid，不搜名字、不花模型；全量轮补 400 款、轻量轮补 150 款。
-        run: node --disable-warning=ExperimentalWarning scripts/backfill-publishers.mjs --limit=${{ env.LIGHT == 'true' && 150 || 400 }}
+        run: node --disable-warning=ExperimentalWarning scripts/backfill-publishers.mjs --limit=${{ env.LIGHT == 'true' && 200 || 800 }} --gap=400
 
       - name: 刷新游戏外部事实（Steam + B站）
         working-directory: app
