@@ -53,6 +53,7 @@ for (const id of ids) {
     continue;
   }
   const pooled = poolOf(e, { growth });
+  if (!pooled) console.log(`   ↳ 被拦｜facts=${String(e.facts ?? '').slice(0, 220)}`);
   const tag = pooled ? `→ ${pooled.stage} ${pooled.stage_score}` : '→ 被拦在池外';
   console.log(`- ${id} total=${e.total} ${e.stage_label ?? '-'} ${tag} | ${(e.facts ?? '').slice(0, 140)}`);
 }
