@@ -375,7 +375,7 @@ export interface BoardEntry {
 /** 精选：过了门槛的条目，按分数 + 事件热度排。 */
 export function board(
   radar: Radar,
-  opts: { days?: number; limit?: number; onlyPassing?: boolean; asOf?: number } = {}
+  opts: { days?: number; limit?: number; onlyPassing?: boolean; asOf?: number; ignoreWindow?: boolean } = {}
 ): BoardEntry[] {
   const days = opts.days ?? 3;
   const limit = opts.limit ?? 60;
@@ -384,10 +384,30 @@ export function board(
   // 窗口下界、上界、热度窗口和「作品还新鲜」的判断全部以 asOf 为准。
   // 不传 asOf 就是现在，行为与以前完全一致（也不会多加一条上界条件）。
   const replay = opts.asOf != null;
+  // 重点游戏池子要按「作品」而不是「稿子」来看：一款明年发售的游戏，
+  // 就算我们三个月前才写过一篇，它今天仍然是待谈标的。开启后不看时间窗。
+  const ignoreWindow = opts.ignoreWindow === true;
   const asOf = opts.asOf ?? Date.now();
   const asOfIso = new Date(asOf).toISOString();
   // 回放时不能看见「那天之后才抓到的稿子」，所以补一条上界。
   const upper = replay ? 'AND COALESCE(i.published_at, i.fetched_at) <= ?' : '';
+  // 窗口子句单独拼：ignoreWindow 时整段退化成 1 = 1，参数也要跟着少传。
+  const windowClause = ignoreWindow
+    ? '1 = 1'
+    : `(COALESCE(i.published_at, i.fetched_at) >= ? ${upper}
+         OR (
+           ? = 'game' AND EXISTS (
+             SELECT 1 FROM games g
+             WHERE g.name = COALESCE(ps.game_name, i.title)
+               AND (
+                 json_extract(g.meta_json, '$.comingSoon') = 1
+                 OR (
+                   json_extract(g.meta_json, '$.releaseDate') IS NOT NULL
+                   AND julianday(?) - julianday(json_extract(g.meta_json, '$.releaseDate')) BETWEEN -400 AND 45
+                 )
+               )
+           )
+         ))`;
 
   const rows = q<Omit<BoardEntry, 'games' | 'axes'> & { axes_json: string; games_json: string | null }>(
     `SELECT i.id AS item_id, sc.radar, sc.total, sc.verdict, sc.angle, sc.against,
@@ -406,23 +426,7 @@ export function board(
        AND (? = 'game' OR s.id NOT IN (${CLUE_ONLY_SOURCES}))
        -- 窗口：题目类按发布时间；重点游戏除了发布时间，还认「作品本身还新鲜」——
        -- 发售日在未来、或刚发售 45 天内的作品，就算稿子是一个月前的也仍然值得谈。
-       AND (
-         COALESCE(i.published_at, i.fetched_at) >= ?
-         ${upper}
-         OR (
-           ? = 'game' AND EXISTS (
-             SELECT 1 FROM games g
-             WHERE g.name = COALESCE(ps.game_name, i.title)
-               AND (
-                 json_extract(g.meta_json, '$.comingSoon') = 1
-                 OR (
-                   json_extract(g.meta_json, '$.releaseDate') IS NOT NULL
-                   AND julianday(?) - julianday(json_extract(g.meta_json, '$.releaseDate')) BETWEEN -400 AND 45
-                 )
-               )
-           )
-         )
-       )
+       AND ${windowClause}
        AND COALESCE(ps.related, '') <> 'off'
        -- 选题素材（B站 UP 主视频等）不进重点游戏队列
        AND (? = 'topic' OR i.topic_only = 0)
@@ -430,10 +434,9 @@ export function board(
      LIMIT 400`,
     radar,
     radar,
-    new Date(asOf - days * 86_400_000).toISOString(),
-    ...(replay ? [asOfIso] : []),
-    radar,
-    asOfIso,
+    ...(ignoreWindow
+      ? []
+      : [new Date(asOf - days * 86_400_000).toISOString(), ...(replay ? [asOfIso] : []), radar, asOfIso]),
     radar
   );
 
