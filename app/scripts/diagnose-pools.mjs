@@ -4,6 +4,7 @@
 import { board } from '../src/pipeline.ts';
 import { poolOf } from '../src/pools.ts';
 import { rising } from '../src/snapshots.ts';
+import { q } from '../src/db.ts';
 
 const arg = (k, d = '') => {
   const hit = process.argv.find((x) => x.startsWith(`--${k}=`));
@@ -25,7 +26,19 @@ console.log(`board(${days} 天) 候选 ${all.length} 条`);
 for (const id of ids) {
   const e = all.find((x) => x.item_id === id);
   if (!e) {
-    console.log(`- ${id}: 不在 board 窗口内（说明它的文章时间已经滑出 ${days} 天）`);
+    // 掉出窗口时把判断依据一并打出来：board 对重点游戏有一条「作品本身还新鲜」的旁路，
+    // 它要求 games.name 等于预筛记下的作品名、且 comingSoon 或发售日在 -400~45 天内。
+    const info = q(
+      `SELECT COALESCE(ps.game_name, i.title) AS key, i.published_at,
+              g.name AS gname, json_extract(g.meta_json, '$.comingSoon') AS coming,
+              json_extract(g.meta_json, '$.releaseDate') AS rel
+         FROM items i
+         LEFT JOIN prescreen ps ON ps.item_id = i.id AND ps.radar = 'game'
+         LEFT JOIN games g ON g.name = COALESCE(ps.game_name, i.title)
+        WHERE i.id = ?`,
+      id
+    )[0];
+    console.log(`- ${id}: 不在 board 窗口内｜key=${info?.key} published=${info?.published_at} games.name=${info?.gname} comingSoon=${info?.coming} release=${info?.rel}`);
     continue;
   }
   const pooled = poolOf(e, { growth });
