@@ -171,7 +171,10 @@ async function main(): Promise<void> {
       // 两个雷达的量不一样：选题每天几百条候选，重点游戏只有几十条。
       // 单独给预算，避免一边吃光另一边（之前 game 只评了 12 条就是这么来的）。
       const limitFlag = flag('limit') ? Number(flag('limit')) : null;
-      const limitOf = (r: Radar) => limitFlag ?? (r === 'topic' ? 240 : 280);
+      // 午间轻量轮不需要一口气清空积压：它只负责「把今天新出的补上」，
+      // 所以打分名额压到 100/80（实测 240/280 时细评单段要 21 分钟）。
+      const limitOf = (r: Radar) =>
+        limitFlag ?? (light ? (r === 'topic' ? 100 : 80) : r === 'topic' ? 240 : 280);
       const days = Number(flag('days') ?? 3);
       const out: Record<string, unknown> = {};
       const ignorePrescreen = has('all');
@@ -252,9 +255,10 @@ async function main(): Promise<void> {
       step('聚簇');
       const cl = await cluster();
       step('预筛（标题粗排，便宜）');
-      const pt = await prescreenQueue('topic', { days: 2 });
+      // 轻量轮的窗口可以收窄：更早的条目早间全量已经筛过，这里只需要覆盖「今天新抓的」
+      const pt = await prescreenQueue('topic', { days: light ? 1 : 2, limit: light ? 200 : 400 });
       // 重点游戏的预筛窗口要和打分窗口对得上（7 天），否则 4 天前那篇稿子永远进不了细评
-      const pg = await prescreenQueue('game', { days: 7 });
+      const pg = await prescreenQueue('game', { days: light ? 2 : 7, limit: light ? 200 : 400 });
       step('翻译英文标题');
       const tr = await translatePending({ limit: 300 });
       step('细评（五轴打分，只打过线的）');
