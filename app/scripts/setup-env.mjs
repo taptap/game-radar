@@ -120,20 +120,29 @@ const outFile = process.argv.includes('--out')
 
 console.log('\n=== 游戏资讯雷达 · 模型配置 ===\n');
 console.log('你需要一个模型 API Key（一串 sk- 开头的字符）。');
+if (process.argv.includes('--key-only')) console.log('这次只需要你粘一次 Key，地址和模型名我来找。');
 console.log('一个 Key 能用哪些模型由服务商决定，通常不止一个——下面列给你挑。\n');
 
-console.log('你用的是哪一家？');
-PROVIDERS.forEach((p, i) => console.log(`  ${i + 1}) ${p.label}`));
-const pick = Number(await ask('\n输入编号（直接回车 = 1 Cindy 网关）：')) || 1;
-const prov = PROVIDERS[pick - 1] ?? PROVIDERS[0];
+// --key-only：只让你粘 key，地址用内置的（换网关时最省事）
+const keyOnly = process.argv.includes('--key-only');
+let base = '';
 
-let base = prov.base;
-if (!base) {
-  base = (await ask('接口地址（形如 https://xxx/v1；只填域名也行，我帮你试）：')) || '';
+if (!keyOnly) {
+  console.log('你用的是哪一家？');
+  PROVIDERS.forEach((p, i) => console.log(`  ${i + 1}) ${p.label}`));
+  const pick = Number(await ask('\n输入编号（直接回车 = 1 Cindy 网关）：')) || 1;
+  const prov = PROVIDERS[pick - 1] ?? PROVIDERS[0];
+  base = prov.base;
   if (!base) {
-    console.log('\n没填地址，已退出。');
-    process.exit(1);
+    base = (await ask('接口地址（形如 https://xxx/v1；只填域名也行，我帮你试）：')) || '';
+    if (!base) {
+      console.log('\n没填地址，已退出。');
+      process.exit(1);
+    }
   }
+} else {
+  base = process.env.LLM_BASE_URL || 'https://llm-api.cindy.com.cn/v1';
+  console.log(`网关已固定：${base}`);
 }
 
 const key = await askSecret('把 Key 粘贴进来（打字时不显示，粘贴后按回车）：');
