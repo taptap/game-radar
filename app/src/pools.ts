@@ -17,6 +17,7 @@
  */
 
 import { FRESH_BLOCK_CREATORS, FRESH_MIN_SCORE, GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS, isAnnualFranchise, isBlockedPublisher, isMajorPublisher } from './config.ts';
+import { foldTrad } from './db.ts';
 import { parseEvidence } from './evidence.ts';
 import type { BoardEntry } from './pipeline.ts';
 
@@ -360,7 +361,8 @@ export function buildFreshPicks(topics: BoardEntry[], input: FreshInput, limit =
 
     // 大牌制作人的新项目：标题里通常只写人名、没有发行商字段（《OD》= 小岛秀夫 + Xbox），
     // 靠 publishers 拦不住，所以在这一池里按人名再兜一层。
-    const titleText = `${e.title ?? ''} ${e.summary ?? ''}`.toLowerCase();
+    // 繁中媒体会把「小島秀夫」写成繁体，必须先折叠再比对，否则名单形同虚设
+    const titleText = foldTrad(`${e.title ?? ''} ${e.summary ?? ''}`).toLowerCase();
     if (FRESH_BLOCK_CREATORS.some((x) => titleText.includes(x.toLowerCase()))) continue;
 
     const steam = input.steamOf(name);

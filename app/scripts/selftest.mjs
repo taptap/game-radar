@@ -231,6 +231,7 @@ console.log('\n[12] 创意新游（第四池）');
   ok('老游戏新闻不收（没有新游信号词）', buildFreshPicks([topic({ title: '《Erosion》被起诉，玩家索赔 100 万' })], input(null)).length === 0);
   ok('大 IP 不收', buildFreshPicks([topic({ games: ['侠盗猎车手6（GTA6）'] })], input(null)).length === 0);
   ok('大牌制作人的项目不收（OD：小岛秀夫）', buildFreshPicks([topic({ title: '小岛秀夫说恐怖新作《OD》会让玩家吓到失禁' })], input(S())).length === 0);
+  ok('繁体标题也挡得住（小島秀夫，4Gamers 台湾）', buildFreshPicks([topic({ title: '小島秀夫說恐怖新作《OD》會讓玩家嚇到失禁' })], input(S())).length === 0);
   ok('发行商是 Kojima Productions 时按大厂不收', buildFreshPicks([topic({})], input(S({ publishers: ['Kojima Productions'] }))).length === 0);
   ok('已进三池的不重复', buildFreshPicks([topic({})], { ...input(null), takenNames: new Set(['erosion']) }).length === 0);
 
