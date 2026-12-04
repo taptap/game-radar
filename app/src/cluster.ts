@@ -30,43 +30,61 @@ const GRAY_LOW = 0.14; // 低于此新建；之间交给模型判
  */
 export function mergeTradPairs(days = 3): number {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
-  const rows = q<EventRow & { sample: string | null }>(
-    `SELECT e.id, e.title, e.first_at, e.last_at,
-            (SELECT i.title FROM items i WHERE i.event_id = e.id
-              ORDER BY COALESCE(i.published_at, i.fetched_at) DESC LIMIT 1) AS sample
-     FROM events e WHERE e.last_at >= ? ORDER BY e.last_at DESC LIMIT 400`,
+  const rows = q<EventRow>(
+    `SELECT id, title, first_at, last_at FROM events
+     WHERE last_at >= ? ORDER BY last_at DESC LIMIT 300`,
     since
   );
+  if (rows.length < 2) return 0;
+  // 事件标题只是「第一篇条目的标题」，同一件事换家媒体就是另一种写法，
+  // 所以要拿事件内每一条的标题去比（最多 4 条，够用且便宜）。
+  const itemRows = q<{ event_id: number; title: string }>(
+    `SELECT event_id, title FROM items
+     WHERE event_id IN (${rows.map(() => '?').join(',')})
+       AND COALESCE(published_at, fetched_at) >= ?
+     ORDER BY COALESCE(published_at, fetched_at) DESC`,
+    ...rows.map((r) => r.id),
+    since
+  );
+  const titlesOf = new Map<number, string[]>();
+  for (const r of itemRows) {
+    const arr = titlesOf.get(r.event_id) ?? [];
+    if (arr.length < 4) arr.push(r.title);
+    titlesOf.set(r.event_id, arr);
+  }
+  const textsOf = (ev: EventRow) => {
+    const list = titlesOf.get(ev.id) ?? [];
+    return list.length ? list : [ev.title];
+  };
+  const brackets = (t: string) =>
+    new Set((t.match(/《([^》]+)》/g) ?? []).map((x) => foldTrad(x).toLowerCase().replace(/\s+/g, '')));
   const hasTrad = (t: string) => foldTrad(t) !== t;
+
   let merged = 0;
-  const seen = new Set<number>();
+  const dead = new Set<number>();
   for (let i = 0; i < rows.length; i++) {
     const a = rows[i];
-    if (seen.has(a.id)) continue;
-    const aText = `${a.title} ${a.sample ?? ''}`;
+    if (dead.has(a.id)) continue;
+    const aList = textsOf(a);
     for (let j = i + 1; j < rows.length; j++) {
       const b = rows[j];
-      if (seen.has(b.id)) continue;
-      const bText = `${b.title} ${b.sample ?? ''}`;
-      // 只处理繁简混排：两侧都不含繁体字就交给主流程，别在这儿重复判断。
-      if (!hasTrad(aText) && !hasTrad(bText)) continue;
-      const sim = Math.max(similarity(aText, bText), similarity(a.title, b.title));
-      // 只看相似度会把「马斯克」名下两件不相干的事并到一起，所以分两档：
-      // ①两稿提到同名作品（折叠后《暗黑破壞神4》==《暗黑破坏神4》）→ 只要不太像就够了；
-      // ②否则必须足够像（0.30）才能并。
-      const titles = (t: string) =>
-        new Set((t.match(/《([^》]+)》/g) ?? []).map((x) => foldTrad(x).toLowerCase()));
-      const ta = titles(aText);
-      const tb = titles(bText);
-      const sameWork = [...ta].some((x) => tb.has(x));
+      if (dead.has(b.id)) continue;
+      const bList = textsOf(b);
+      if (!aList.some(hasTrad) && !bList.some(hasTrad)) continue; // 只处理繁简混排
+      let sim = 0;
+      let sameWork = false;
+      for (const x of aList) {
+        for (const y of bList) {
+          const v = similarity(x, y);
+          if (v > sim) sim = v;
+          const bx = brackets(x);
+          if (!sameWork && bx.size) for (const n of brackets(y)) if (bx.has(n)) sameWork = true;
+        }
+      }
+      // 两档：提到同名作品（折叠后《暗黑破壞神4》==《暗黑破坏神4》）就够；
+      // 否则必须足够像，避免把同一个人名下的两件事并到一起。
       if (!sameWork && sim < 0.3) continue;
       if (sameWork && sim < 0.1) continue;
-      if (!sameWork) {
-        const bt = new Set(titleTokens(bText));
-        let inter = 0;
-        for (const t of new Set(titleTokens(aText))) if (bt.has(t)) inter++;
-        if (inter < 3) continue;
-      }
       const keep = (a.last_at ?? '') >= (b.last_at ?? '') ? a : b;
       const drop = keep.id === a.id ? b : a;
       exec('UPDATE items SET event_id = ? WHERE event_id = ?', keep.id, drop.id);
@@ -76,7 +94,7 @@ export function mergeTradPairs(days = 3): number {
         a.last_at, a.last_at, b.last_at, b.last_at, keep.id
       );
       exec('DELETE FROM events WHERE id = ?', drop.id);
-      seen.add(drop.id);
+      dead.add(drop.id);
       merged++;
       log(`[繁简] 并入：${drop.title.slice(0, 24)} → ${keep.title.slice(0, 24)}`);
       if (keep.id === a.id) break;
