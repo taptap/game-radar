@@ -28,6 +28,27 @@ const GRAY_LOW = 0.14; // 低于此新建；之间交给模型判
  * 既算不出相似度、也不进跨语言分支。这里用折叠后的标题相似度直接并，
  * 不调模型（便宜、可解释）。只扫最近几天、且至少一侧含繁体字的事件。
  */
+/** 繁简两稿的相似度判据（导出成纯函数，方便单测）。 */
+export function tradMergeScore(
+  aList: string[],
+  bList: string[],
+  brackets: (t: string) => Set<string>
+): { sim: number; sameWork: boolean } {
+  let sim = 0;
+  let sameWork = false;
+  for (const x of aList) {
+    for (const y of bList) {
+      const v = similarity(x, y);
+      if (v > sim) sim = v;
+      if (!sameWork) {
+        const bx = brackets(x);
+        if (bx.size) for (const n of brackets(y)) if (bx.has(n)) sameWork = true;
+      }
+    }
+  }
+  return { sim, sameWork };
+}
+
 export function mergeTradPairs(days = 3): number {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const rows = q<EventRow>(
@@ -36,6 +57,7 @@ export function mergeTradPairs(days = 3): number {
     since
   );
   if (rows.length < 2) return 0;
+  log(`[繁简] 扫描近 ${days} 天事件 ${rows.length} 个`);
   // 事件标题只是「第一篇条目的标题」，同一件事换家媒体就是另一种写法，
   // 所以要拿事件内每一条的标题去比（最多 4 条，够用且便宜）。
   const itemRows = q<{ event_id: number; title: string }>(
@@ -46,6 +68,7 @@ export function mergeTradPairs(days = 3): number {
     ...rows.map((r) => r.id),
     since
   );
+  log(`[繁简] 取到条目标题 ${itemRows.length} 条`);
   const titlesOf = new Map<number, string[]>();
   for (const r of itemRows) {
     const arr = titlesOf.get(r.event_id) ?? [];
@@ -71,18 +94,9 @@ export function mergeTradPairs(days = 3): number {
       if (dead.has(b.id)) continue;
       const bList = textsOf(b);
       if (!aList.some(hasTrad) && !bList.some(hasTrad)) continue; // 只处理繁简混排
-      let sim = 0;
-      let sameWork = false;
-      for (const x of aList) {
-        for (const y of bList) {
-          const v = similarity(x, y);
-          if (v > sim) sim = v;
-          const bx = brackets(x);
-          if (!sameWork && bx.size) for (const n of brackets(y)) if (bx.has(n)) sameWork = true;
-        }
-      }
       // 两档：提到同名作品（折叠后《暗黑破壞神4》==《暗黑破坏神4》）就够；
       // 否则必须足够像，避免把同一个人名下的两件事并到一起。
+      const { sim, sameWork } = tradMergeScore(aList, bList, brackets);
       if (!sameWork && sim < 0.3) continue;
       if (sameWork && sim < 0.1) continue;
       const keep = (a.last_at ?? '') >= (b.last_at ?? '') ? a : b;
