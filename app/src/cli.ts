@@ -6,7 +6,7 @@ import { hypeAll, lookupGame } from './steam.ts';
 import { syncSources, toSourceRow } from './sources.ts';
 import { readFileSync } from 'node:fs';
 import { fetchSource } from './collector.ts';
-import { cluster, computeHeat } from './cluster.ts';
+import { cluster, computeHeat, mergeTopTopicEvents } from './cluster.ts';
 import { scorePending, board, recordRun } from './pipeline.ts';
 import { resolveForPending, watchGames } from './steam.ts';
 import { translatePending } from './translate.ts';
@@ -236,8 +236,8 @@ async function main(): Promise<void> {
       // 共用一个 limit 会让一边吃光另一边（之前重点游戏 0 条就有这个原因）。
       const limitFlag = flag('limit') ? Number(flag('limit')) : null;
       const limitOf = (r: Radar) => limitFlag ?? (r === 'topic' ? 240 : 280);
-      // 早间全量 10 步、午间轻量 8 步，编号跟着模式走，日志才对得上
-      const steps = light ? 8 : 10;
+      // 早间全量 11 步（含前排归并）、午间轻量 9 步，编号跟着模式走，日志才对得上
+      const steps = light ? 9 : 11;
       let n = 0;
       const step = (label: string) => log(`${++n}/${steps} ${label}`);
       step('同步信源');
@@ -274,13 +274,38 @@ async function main(): Promise<void> {
       step('细评（五轴打分，只打过线的）');
       const t = await scorePending({ radar: 'topic', limit: limitOf('topic') });
       const g = await scorePending({ radar: 'game', limit: limitOf('game') });
+      // 榜单前排批量归并：改写过的标题算不出相似度（0.02–0.08），
+      // 只能让模型一次性看前 80 个事件，把「同一件事」捏回去。
+      // 放在细评之后：这时标题已翻译、games 已提取，判据最干净。
+      step('榜单前排归并（一次批量调用）');
+      let mt = { asked: 0, groups: 0, merged: 0, skipped: '' };
+      try {
+        mt = await mergeTopTopicEvents();
+      } catch (e) {
+        log(`前排归并失败，跳过：${(e as Error).message}`);
+      }
       // 每天记一份评价数/在线/播放的快照，攒够几天才能算「谁在涨」
       step('记录当日快照（曲线监测用）');
       const snap = recordTodayFromCache();
       step('日报');
       const d = await buildDigest();
-      recordRun(light ? 'run-light' : 'run', started, { collect: c, discover: dc, bili: bc, cluster: cl, translate: tr, prescreen: { topic: pt, game: pg }, topic: t, game: g, snapshot: { rows: snap }, digest: { topicCount: d.topicCount, gameCount: d.gameCount }, llm: stats });
+      recordRun(light ? 'run-light' : 'run', started, { collect: c, discover: dc, bili: bc, cluster: cl, translate: tr, prescreen: { topic: pt, game: pg }, topic: t, game: g, topMerge: mt, snapshot: { rows: snap }, digest: { topicCount: d.topicCount, gameCount: d.gameCount }, llm: stats });
       log(`完成。选题 ${d.topicCount} 条，重点游戏 ${d.gameCount} 条。`);
+      return;
+    }
+
+    case 'merge-top': {
+      // 手动触发前排归并：只在已有分数上做事件合并，不抓取、不重打分。
+      const r = await mergeTopTopicEvents({
+        limit: flag('limit') ? Number(flag('limit')) : undefined,
+        days: flag('days') ? Number(flag('days')) : undefined,
+        dry: has('dry'),
+      });
+      log(
+        r.skipped
+          ? `前排归并跳过：${r.skipped}`
+          : `前排归并完成：候选 ${r.asked} 个事件，合并 ${r.groups} 组 / ${r.merged} 条`
+      );
       return;
     }
 

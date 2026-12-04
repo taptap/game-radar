@@ -49,6 +49,10 @@ export function llmConfig(): LlmConfig {
     apiKey: process.env.LLM_API_KEY || '',
     model: process.env.LLM_MODEL || 'deepseek-chat',
     reviewModel: process.env.LLM_REVIEW_MODEL || '',
+    // 榜单前排归并专用模型：这一步要一次性看 80 个事件，
+    // 推理型 flash 模型会把 token 全烧在思考里、正文直接为空（finish_reason=length），
+    // 所以允许单独指定一个不爱「先想半天」的模型。
+    mergeModel: process.env.LLM_MERGE_MODEL || '',
     cheapModel: process.env.LLM_CHEAP_MODEL || '',
     timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 120000),
     maxCallsPerRun: Number(process.env.LLM_MAX_CALLS_PER_RUN || 950),

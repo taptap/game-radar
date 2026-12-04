@@ -1,6 +1,7 @@
 import { exec, foldTrad, log, nowIso, one, q, similarity, titleKey, titleTokens } from './db.ts';
 import { chatJson } from './llm.ts';
 import { hasLlm, llmConfig } from './config.ts';
+import { displayScore } from './rank.ts';
 
 interface ItemRow {
   id: number;
@@ -487,9 +488,9 @@ async function mergeCrossLanguage(
     .filter(([, g]) => g.length >= 2 && g.length <= 6)
     .sort((a, b) => a[1].length - b[1].length);
   for (const [tok, group] of groups) {
-    if (group.length < 2 || asked >= 30) continue;
-    for (let i = 0; i < group.length && asked < 24; i++) {
-      for (let j = i + 1; j < group.length && asked < 30; j++) {
+    if (group.length < 2 || asked >= 10) continue;
+    for (let i = 0; i < group.length && asked < 8; i++) {
+      for (let j = i + 1; j < group.length && asked < 10; j++) {
         const a = group[i];
         const b = group[j];
         if (a.id === b.id) continue;
@@ -526,4 +527,171 @@ async function mergeCrossLanguage(
   }
   if (merged) log(`跨语言合并 ${merged} 组`);
   return merged;
+}
+
+/**
+ * 榜单前排的事件归并：一次批量调用，专门治「改写后的标题相似度算不出来」。
+ *
+ * 为什么不用相似度阈值：同一件事被不同媒体改写后，中文标题的二元组重合度常常只有
+ * 0.02–0.08（「馬斯克展示人機組隊直播」vs「马斯克直播用自家 AI 代练」），
+ * 阈值调到能合上它们的高度，就会把「同一款游戏的两件无关事」也一起并掉。
+ *
+ * 代价：每次榜单前排一次模型调用（1 次，不是 80 次）。所以只在「分数都打完了、
+ * 翻译和 games 都有了」之后跑一次，拿到的标题质量最高。
+ */
+export interface TopMergeResult {
+  asked: number;
+  groups: number;
+  merged: number;
+  skipped: string;
+}
+
+const TOP_MERGE_N = 80;
+const TOP_MERGE_DAYS = 7;
+
+export async function mergeTopTopicEvents(
+  opts: { limit?: number; days?: number; dry?: boolean } = {}
+): Promise<TopMergeResult> {
+  const limit = Math.max(2, Math.min(200, opts.limit ?? TOP_MERGE_N));
+  const days = Math.max(1, Math.min(30, opts.days ?? TOP_MERGE_DAYS));
+  const dry = opts.dry === true;
+  const empty: TopMergeResult = { asked: 0, groups: 0, merged: 0, skipped: '' };
+  if (!hasLlm()) return { ...empty, skipped: '没有配置模型，跳过' };
+
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const rows = q<{
+    item_id: number;
+    event_id: number;
+    title: string;
+    games_json: string | null;
+    published_at: string | null;
+    fetched_at: string;
+    total: number;
+    last_at: string | null;
+  }>(
+    `SELECT i.id AS item_id, i.event_id AS event_id, i.title, s.games_json,
+            i.published_at, i.fetched_at, s.total, e.last_at
+       FROM items i
+       JOIN scores s ON s.item_id = i.id AND s.radar = 'topic'
+       JOIN events e ON e.id = i.event_id
+      WHERE i.event_id IS NOT NULL
+        AND COALESCE(i.published_at, i.fetched_at) >= ?
+      ORDER BY s.total DESC
+      LIMIT 6000`,
+    since
+  );
+
+  // 每个事件取「代表条目」：分数最高的一条（同分取发布更晚的）
+  const now = Date.now();
+  const reps = new Map<number, { event_id: number; item_id: number; title: string; games: string[]; score: number; last_at: string | null }>();
+  for (const r of rows) {
+    let games: string[] = [];
+    try {
+      const v = r.games_json ? JSON.parse(r.games_json) : [];
+      if (Array.isArray(v)) games = v.filter((x) => typeof x === 'string');
+    } catch {
+      /* 脏数据忽略 */
+    }
+    const score = displayScore({ total: r.total, published_at: r.published_at ?? r.fetched_at }, now);
+    const prev = reps.get(r.event_id);
+    if (!prev || score > prev.score) {
+      reps.set(r.event_id, { event_id: r.event_id, item_id: r.item_id, title: r.title, games, score, last_at: r.last_at });
+    }
+  }
+  const top = [...reps.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+  if (top.length < 2) return { ...empty, skipped: '候选不足 2 条' };
+
+  const lines = top
+    .map((t) => `${t.event_id} | ${t.title.replace(/\s+/g, ' ').slice(0, 70)} | ${t.games.slice(0, 3).join('/') || '-'}`)
+    .join('\n');
+
+  const model = llmConfig().mergeModel || llmConfig().reviewModel || undefined;
+  const buildPrompt = (body: string, n: number) =>
+    `下面是一份游戏资讯榜单的前 ${n} 条，每行是「事件ID | 标题 | 作品名」。\n` +
+    `请找出其中「报道的是同一件事」的事件，把它们分到一组。\n\n` +
+    `算同一组的情况：\n` +
+    `- 同一件事被不同媒体、不同语言（中/英/日）、繁简中文分别写了一遍；\n` +
+    `- 同一件事的后续进展、各方反应、不同角度（例：「卡比采用钥匙卡」→「玩家抗议钥匙卡」→「声优因钥匙卡被网暴」是同一组）。\n\n` +
+    `不算同一组的情况：\n` +
+    `- 只是同一家公司 / 同一款游戏，但不是同一起事（例：「GTA6 移植作者被捕」与「PETA 抗议 GTA6」不是一组）。\n` +
+    `- 同一个系列作品的不同续作。\n\n` +
+    `要求：只输出被分组的（组内至少 2 个事件），不要编造不存在的 ID，不要重复输出同一个 ID。\n` +
+    `输出 JSON：{"groups": [[事件ID, 事件ID]]}\n\n` +
+    `榜单：\n${body}`;
+
+  let groups: number[][] = [];
+  try {
+    let resp = await chatJson<{ groups: number[][] }>(buildPrompt(lines, top.length), {
+      system: '你是资深游戏新闻编辑，擅长判断多条资讯是否在报道同一件事。只输出 JSON。',
+      temperature: 0,
+      model,
+      maxTokens: 3000,
+    });
+    // 推理型模型在长输入上会把 max_tokens 全用在 reasoning_content 上，
+    // 正文返回空（finish_reason=length）。这时退化成每批 20 条的小批调用：
+    // 20 条时模型的思考能在预算内收敛，实测稳定返回 JSON。
+    if (!resp) {
+      log('[前排归并] 单次批量无正文（模型只输出了思考），改用每批 20 条');
+      const chunk = 20;
+      const merged: number[][] = [];
+      for (let i = 0; i < top.length; i += chunk) {
+        const part = top.slice(i, i + chunk);
+        const body = part
+          .map((t) => `${t.event_id} | ${t.title.replace(/\s+/g, ' ').slice(0, 70)} | ${t.games.slice(0, 3).join('/') || '-'}`)
+          .join('\n');
+        const r = await chatJson<{ groups: number[][] }>(buildPrompt(body, part.length), {
+          system: '你是资深游戏新闻编辑，擅长判断多条资讯是否在报道同一件事。只输出 JSON。',
+          temperature: 0,
+          model,
+          maxTokens: 4000,
+        });
+        if (Array.isArray(r?.groups)) merged.push(...r!.groups);
+      }
+      resp = { groups: merged };
+    }
+    if (Array.isArray(resp?.groups)) groups = resp.groups.filter((g) => Array.isArray(g) && g.length >= 2);
+  } catch (e) {
+    return { ...empty, asked: top.length, skipped: `模型调用失败：${e instanceof Error ? e.message : String(e)}` };
+  }
+
+  const valid = new Set(top.map((t) => t.event_id));
+  let mergedGroups = 0;
+  let mergedItems = 0;
+  const done = new Set<number>();
+  for (const raw of groups) {
+    const ids = [...new Set(raw.map((x) => Number(x)))].filter((id) => Number.isFinite(id) && valid.has(id));
+    if (ids.length < 2) continue;
+    // 一个事件只能进一组：先到先得，后面的组跳过已处理的
+    if (ids.some((id) => done.has(id))) continue;
+    ids.forEach((id) => done.add(id));
+    const members = ids.map((id) => reps.get(id)!).filter(Boolean);
+    if (members.length < 2) continue;
+    const sorted = [...members].sort((a, b) => b.score - a.score || String(b.last_at ?? '').localeCompare(String(a.last_at ?? '')));
+    const keep = sorted[0];
+    const drops = sorted.slice(1);
+    mergedGroups++;
+    if (dry) {
+      log(`[前排归并·dry] ${keep.event_id} ← ${drops.map((d) => d.event_id).join(',')}：${keep.title.slice(0, 30)}`);
+      continue;
+    }
+    for (const d of drops) {
+      exec('UPDATE items SET event_id = ? WHERE event_id = ?', keep.event_id, d.event_id);
+      mergedItems++;
+    }
+    const times = members.map((m) => m.last_at).filter((x): x is string => !!x).sort();
+    const firsts = members.map((m) => m.last_at).filter((x): x is string => !!x).sort();
+    exec(
+      `UPDATE events SET last_at = CASE WHEN last_at IS NULL OR ? > last_at THEN ? ELSE last_at END,
+       first_at = CASE WHEN first_at IS NULL OR ? < first_at THEN ? ELSE first_at END WHERE id = ?`,
+      times[times.length - 1] ?? nowIso(),
+      times[times.length - 1] ?? nowIso(),
+      firsts[0] ?? nowIso(),
+      firsts[0] ?? nowIso(),
+      keep.event_id
+    );
+    for (const d of drops) exec('DELETE FROM events WHERE id = ?', d.event_id);
+    log(`[前排归并] ${keep.event_id} ← ${drops.map((d) => d.event_id).join(',')}：${keep.title.slice(0, 30)}`);
+  }
+  if (!dry) log(`前排归并 ${mergedGroups} 组 / ${mergedItems} 条（候选 ${top.length} 个事件，1 次调用）`);
+  return { asked: top.length, groups: mergedGroups, merged: mergedItems, skipped: '' };
 }

@@ -193,10 +193,9 @@ export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number
             (order[String(a.stage ?? '')] ?? 3) - (order[String(b.stage ?? '')] ?? 3) ||
             Number(b.stage_score ?? 0) - Number(a.stage_score ?? 0)
         );
-      } else {
-        // 上面已经按 display_score 排好并限流，这里不再重排——重排会把限流结果打回去。
-        entries.sort((a, b) => Number(b.display_score ?? 0) - Number(a.display_score ?? 0));
       }
+      // 选题分支不再重排：上面 diversify() 已经把「超额条目顺延到 16 位之后」，
+      // 再按 display_score 排一次等于把顺延结果打回原位，限流就白做了。
       if (radar === 'game' && days === 14) {
         fresh = buildFreshFromTopics({ names: takenNames, appids: takenAppids });
         write('game-fresh.json', fresh);
