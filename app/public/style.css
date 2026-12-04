@@ -337,7 +337,8 @@ button { font-family: inherit; }
 
 .gcover {
   position: relative;
-  aspect-ratio: 16 / 9;
+  /* Steam 横版头图是 460×215，用 16:9 会把上下裁掉、LOGO 被腰斩 */
+  aspect-ratio: 460 / 215;
   background: var(--line-soft);
   overflow: hidden;
   flex: none;
@@ -452,6 +453,9 @@ button { font-family: inherit; }
 .gtags > span { flex: none; }
 
 /* 卡片底栏：贴底对齐，同排卡片因此高度一致 */
+/* 创意新游的卖点就是选题标题，两行足够；其余池子的 verdict 仍给三行 */
+.gc.fresh .gsum { -webkit-line-clamp: 2; min-height: 3em; }
+
 .gfoot {
   display: flex;
   align-items: baseline;
@@ -462,7 +466,9 @@ button { font-family: inherit; }
   font-size: 12px;
   color: var(--mute);
 }
-.gf-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-l { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-steam { flex: none; color: var(--accent-deep); text-decoration: none; }
+.gf-steam:hover { text-decoration: underline; }
 .gf-r { margin-left: auto; font-family: var(--num); font-size: 12px; color: var(--text); white-space: nowrap; }
 
 /* ── 悬停出现的小操作（选题行） ────────────────────────── */
@@ -1106,49 +1112,4 @@ body.compact .grid { gap: 14px; }
   .gametool .bl-days { order: 4; margin-left: auto; flex: none; }
 }
 
-/* ── 创意新游：选题雷达里的早期苗子，横版一行 ───────────── */
-.frlist { display: grid; gap: 12px; }
-.fr {
-  position: relative;
-  display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
-  gap: 16px;
-  padding: 12px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.fr:hover { background: #fbfcfd; }
-.fr.ishidden { display: none; }
-.fr-cover { width: 132px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #eef1f5; }
-.fr-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fr-ph {
-  display: flex; align-items: center; justify-content: center;
-  font-size: 13px; font-weight: 600; color: #64748b; text-align: center;
-  background: linear-gradient(135deg, #e2e8f0, #cbd5e1);
-  padding: 6px; word-break: break-word;
-}
-.fr-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.fr-top { display: flex; align-items: baseline; gap: 10px; padding-right: 60px; }
-.fr-score { font-family: var(--num); font-size: 17px; font-weight: 600; color: var(--accent-deep); flex: none; }
-.fr-title { font-size: 15px; font-weight: 700; color: var(--ink); text-decoration: none; line-height: 1.4; }
-.fr-title:hover { color: var(--accent-deep); }
-.fr-hook {
-  margin: 0; font-size: 13px; line-height: 1.6; color: var(--text);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.fr-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; font-size: 12px; color: var(--mute); }
-.fr-why { background: var(--accent-bg); color: var(--accent-deep); border-radius: 6px; padding: 3px 7px; }
-.fr-pub { background: #f3f4f6; color: #6b7280; border-radius: 6px; padding: 3px 7px; }
-.fr-src { color: var(--mute); }
-.fr-link { color: var(--accent-deep); text-decoration: none; }
-.fr-link:hover { text-decoration: underline; }
-.fr-copy { margin-left: auto; }
-.fr .acts { top: 10px; right: 10px; }
-.fr:hover .acts { opacity: 1; }
-@media (max-width: 640px) {
-  .fr { grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
-  .fr-cover { width: 96px; }
-  .fr-top { padding-right: 54px; }
-  .fr-hook { -webkit-line-clamp: 3; }
 }

@@ -592,49 +592,14 @@ function risingStrip(rows) {
   </section>`;
 }
 
-/**
- * 创意新游卡片：这一池的条目来自选题雷达，没有封面、没有评价数，
- * 它值钱的地方是「点子」——所以标题直接当卖点用，正文只留一句判语。
- */
-function freshCard(e, rank) {
-  const name = nameOf(e);
-  const score = Math.round(e.total || 0);
-  const cover = e.image
-    ? `<div class="fr-cover"><img src="${esc(e.image)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('fr-ph');this.parentNode.textContent='${esc(String(name).slice(0, 6))}'" /></div>`
-    : `<div class="fr-cover fr-ph">${esc(String(name).slice(0, 6))}</div>`;
-  const pub = (e.publishers || [])[0];
-  const steam = e.appid ? `https://store.steampowered.com/app/${e.appid}/` : '';
-  const star = flagGet('star', `game:${e.item_id}`);
-  const hidden = flagGet('hide', `game:${e.item_id}`);
-  return `<article class="fr${star ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}" data-rank="${rank}">
-    ${cover}
-    <div class="fr-body">
-      <div class="fr-top">
-        <span class="fr-score">${score}</span>
-        <a class="fr-title" href="${esc(e.url || '#')}" target="_blank" rel="noopener">${esc(name)}</a>
-      </div>
-      <p class="fr-hook">${esc(e.title || cleanVerdict(e.verdict) || '')}</p>
-      <div class="fr-meta">
-        <span class="fr-why">${esc(e.pool_why || '刚曝光')}</span>
-        ${pub ? `<span class="fr-pub">${esc(pub)}</span>` : ''}
-        <span class="fr-src">${esc(e.source_name || '')}</span>
-        ${steam ? `<a class="fr-link" href="${esc(steam)}" target="_blank" rel="noopener">Steam 页面</a>` : ''}
-        <button class="copybtn fr-copy" data-copy-one="game" data-id="${e.item_id}" title="复制这款游戏">复制</button>
-      </div>
-    </div>
-    <div class="acts">
-      <button class="act star" data-act="star" data-id="${e.item_id}" title="标星，待跟进">${star ? '★' : '☆'}</button>
-      <button class="act hide" data-act="hide" data-id="${e.item_id}" title="忽略，本地隐藏">×</button>
-    </div>
-  </article>`;
-}
-
 function gameCard(e, ctx = {}) {
   const starred = flagGet('star', e.item_id);
   const hidden = flagGet('hide', e.item_id);
   const img = cardImage(e);
   const name = (e.games && e.games[0]) || e.title;
-  const sum = cleanVerdict(e.verdict);
+  // 创意新游没有 Steam/B 站事实，旧 verdict 多是「值得做…」的判断句，
+  // 换成选题标题当卖点更贴切（标题里就是那个怪点子）。
+  const sum = ctx.fresh ? String(e.title || cleanVerdict(e.verdict) || '') : cleanVerdict(e.verdict);
   const scoreTxt = e.stage_score != null ? `${Math.round(e.stage_score)}分` : null;
   // 排名和分数合成一个角标，分数就不再挤在标签堆里了
   const badge = ctx.rank != null ? `#${ctx.rank}${scoreTxt ? ` · ${scoreTxt}` : ''}` : scoreTxt;
@@ -650,13 +615,14 @@ function gameCard(e, ctx = {}) {
   else if (/未发售|尚未发售/.test(verdictText)) identity = '尚未发售';
   else if (e.stage_label && e.stage_label !== 'Steam 查不到') identity = e.stage_label;
   if (identity) tags.push(`<span class="stage">${esc(identity)}</span>`);
+  if (ctx.fresh && e.pool_why) tags.unshift(`<span class="stage">${esc(e.pool_why)}</span>`);
 
   // 底栏：左边来源·时间，右边分数，纯文字不套胶囊
   const timeTxt = e.published_at ? relTime(e.published_at) : '';
   const footL = [e.source_name, timeTxt].filter(Boolean).join(' · ');
 
   return `
-  <article class="gc${starred ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}"${ctx.rank != null ? ` data-rank="${ctx.rank}"` : ''}>
+  <article class="gc${ctx.fresh ? ' fresh' : ''}${starred ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}"${ctx.rank != null ? ` data-rank="${ctx.rank}"` : ''}>
     <div class="gcover${img ? '' : ' nocover'}">
       ${img ? `<img src="${esc(img)}" alt="" loading="lazy"
           onerror="this.parentNode.classList.add('nocover');this.remove()" />` : ''}
@@ -675,6 +641,7 @@ function gameCard(e, ctx = {}) {
       ${tags.length ? `<div class="gtags">${tags.slice(0, 2).join('')}</div>` : ''}
       <div class="gfoot">
         <span class="gf-l">${esc(footL)}</span>
+        ${ctx.fresh && e.appid ? `<a class="gf-steam" href="https://store.steampowered.com/app/${esc(e.appid)}" target="_blank" rel="noopener">Steam 页面</a>` : ''}
         <button class="copybtn gf-copy" data-copy-one="game" data-id="${e.item_id}" title="复制这款游戏：池子＋分数＋事实＋链接">复制</button>
       </div>
     </div>
@@ -789,11 +756,11 @@ async function renderBoard(radar) {
     // 一屏只能看一个阶段时，胶囊比滚动条有用：点一下就知道今天哪一池有货。
     const pills = [
       ['all', '全部'],
+      // 顺序与分区保持一致：创意新游 → 抢跑 → 首发 → 黑马
+      ...(counts.fresh ? [['fresh', '创意新游']] : []),
       ['upcoming', '抢跑'],
       ['launch', '首发'],
       ['surge', '黑马'],
-      // 窄屏一行放不下五个长胶囊，这里用短标签；区块标题仍是「创意新游」
-      ...(counts.fresh ? [['fresh', '创意']] : []),
     ]
       .map(([k, t]) => `<button class="pill${state.pool === k ? ' on' : ''}" data-pool="${k}">${t} <span class="pn">${counts[k]}</span></button>`)
       .join('');
@@ -801,7 +768,7 @@ async function renderBoard(radar) {
     // 本地 /api/board 不带 stage（分池是导出时才算的），这时候按平铺网格渲染，
     // 否则本地开发页会显示「三个池子全是 0 款」这种假空缺。
     const unpooled = list.length > 0 && counts.all === 0;
-    const poolKeys = [...Object.keys(poolHeads), ...(counts.fresh ? ['fresh'] : [])];
+    const poolKeys = [...(counts.fresh ? ['fresh'] : []), ...Object.keys(poolHeads)];
     const stages = unpooled ? [] : state.pool === 'all' ? poolKeys : [state.pool];
     // 胶囊靠左、时间选择靠右，同一行；网格与它们共用 wrap 的左右边界，
     // 所以这里不再包白色容器，卡片直接铺在 #F4F5F7 上。
@@ -828,7 +795,12 @@ async function renderBoard(radar) {
           if (stage === 'fresh') {
             const head = `<div class="poolhead"><span class="ph-t">创意新游</span><span class="ph-c">${freshList.length} 款</span></div>`;
             if (!freshList.length) return `${head}<div class="poolempty">今天还没有刚曝光的独立新游</div>`;
-            return head + `<div class="frlist">${freshList.map((e, i) => freshCard(e, i + 1)).join('')}</div>`;
+            return (
+              head +
+              `<div class="grid">` +
+              freshList.map((e, i) => gameCard(e, { fresh: true, rank: i + 1 })).join('') +
+              `</div>`
+            );
           }
           const rows = byStage[stage] || [];
           const h = poolHeads[stage];
