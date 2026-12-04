@@ -1,4 +1,4 @@
-import { exec, log, nowIso, one, q, similarity, titleKey, titleTokens } from './db.ts';
+import { exec, foldTrad, log, nowIso, one, q, similarity, titleKey, titleTokens } from './db.ts';
 import { chatJson } from './llm.ts';
 import { hasLlm, llmConfig } from './config.ts';
 
@@ -21,6 +21,70 @@ interface EventRow {
 
 const MERGE_SIM = 0.24; // 直接并入
 const GRAY_LOW = 0.14; // 低于此新建；之间交给模型判
+
+/**
+ * 繁简同事件收尾合并：跨语言那一遍只处理「中文 vs 英文」，
+ * 而 4Gamers 台湾的繁中稿和游民星空的简中稿写的是同一件事，两边的字全不一样，
+ * 既算不出相似度、也不进跨语言分支。这里用折叠后的标题相似度直接并，
+ * 不调模型（便宜、可解释）。只扫最近几天、且至少一侧含繁体字的事件。
+ */
+export function mergeTradPairs(days = 3): number {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const rows = q<EventRow & { sample: string | null }>(
+    `SELECT e.id, e.title, e.first_at, e.last_at,
+            (SELECT i.title FROM items i WHERE i.event_id = e.id
+              ORDER BY COALESCE(i.published_at, i.fetched_at) DESC LIMIT 1) AS sample
+     FROM events e WHERE e.last_at >= ? ORDER BY e.last_at DESC LIMIT 400`,
+    since
+  );
+  const hasTrad = (t: string) => foldTrad(t) !== t;
+  let merged = 0;
+  const seen = new Set<number>();
+  for (let i = 0; i < rows.length; i++) {
+    const a = rows[i];
+    if (seen.has(a.id)) continue;
+    const aText = `${a.title} ${a.sample ?? ''}`;
+    for (let j = i + 1; j < rows.length; j++) {
+      const b = rows[j];
+      if (seen.has(b.id)) continue;
+      const bText = `${b.title} ${b.sample ?? ''}`;
+      // 只处理繁简混排：两侧都不含繁体字就交给主流程，别在这儿重复判断。
+      if (!hasTrad(aText) && !hasTrad(bText)) continue;
+      const sim = Math.max(similarity(aText, bText), similarity(a.title, b.title));
+      // 只看相似度会把「马斯克」名下两件不相干的事并到一起，所以分两档：
+      // ①两稿提到同名作品（折叠后《暗黑破壞神4》==《暗黑破坏神4》）→ 只要不太像就够了；
+      // ②否则必须足够像（0.30）才能并。
+      const titles = (t: string) =>
+        new Set((t.match(/《([^》]+)》/g) ?? []).map((x) => foldTrad(x).toLowerCase()));
+      const ta = titles(aText);
+      const tb = titles(bText);
+      const sameWork = [...ta].some((x) => tb.has(x));
+      if (!sameWork && sim < 0.3) continue;
+      if (sameWork && sim < 0.1) continue;
+      if (!sameWork) {
+        const bt = new Set(titleTokens(bText));
+        let inter = 0;
+        for (const t of new Set(titleTokens(aText))) if (bt.has(t)) inter++;
+        if (inter < 3) continue;
+      }
+      const keep = (a.last_at ?? '') >= (b.last_at ?? '') ? a : b;
+      const drop = keep.id === a.id ? b : a;
+      exec('UPDATE items SET event_id = ? WHERE event_id = ?', keep.id, drop.id);
+      exec(
+        `UPDATE events SET last_at = CASE WHEN last_at IS NULL OR ? > last_at THEN ? ELSE last_at END,
+         first_at = CASE WHEN first_at IS NULL OR ? < first_at THEN ? ELSE first_at END WHERE id = ?`,
+        a.last_at, a.last_at, b.last_at, b.last_at, keep.id
+      );
+      exec('DELETE FROM events WHERE id = ?', drop.id);
+      seen.add(drop.id);
+      merged++;
+      log(`[繁简] 并入：${drop.title.slice(0, 24)} → ${keep.title.slice(0, 24)}`);
+      if (keep.id === a.id) break;
+    }
+  }
+  if (merged) log(`繁简合并 ${merged} 组`);
+  return merged;
+}
 
 /** 事件聚簇：先文字重合度找候选，再让模型判「同一件事 / 后续进展 / 两件事」。 */
 export async function cluster(onProgress?: (msg: string) => void): Promise<{ merged: number; created: number; judged: number }> {
@@ -194,8 +258,14 @@ export async function cluster(onProgress?: (msg: string) => void): Promise<{ mer
   // 跨语言重复收尾：中文稿和英文稿的标题永远算不出相似度，
   // 只能靠共同的专有名词（Billboard / Pokemon / Switch）把它们拉到一起，再交给模型确认。
   const extra = await mergeCrossLanguage(evRare, STOP);
+  let trad = 0;
+  try {
+    trad = mergeTradPairs();
+  } catch (e) {
+    log(`繁简合并失败（不影响主流程）：${e instanceof Error ? e.message : String(e)}`);
+  }
 
-  return { merged: merged + extra, created, judged };
+  return { merged: merged + extra + trad, created, judged };
 }
 
 export interface HotEvent {
