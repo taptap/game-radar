@@ -23,6 +23,11 @@ on:
         description: '定向重打：填条目 id（逗号分隔），只重打这几条、跳过整轮流程'
         required: false
         default: ''
+      ids_radar:
+        description: '定向重打用的雷达'
+        type: choice
+        options: [game, topic]
+        default: game
 
 permissions:
   contents: write
@@ -107,7 +112,7 @@ jobs:
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-        run: node --disable-warning=ExperimentalWarning src/cli.ts score --radar=game --ids=${{ inputs.ids }}
+        run: node --disable-warning=ExperimentalWarning src/cli.ts score --radar=${{ inputs.ids_radar || 'game' }} --ids=${{ inputs.ids }}
 
       # 定向重打后顺手打印一次「这几条为什么进/没进池」，日志里就能看出是哪道闸门拦的。
       - name: 池子诊断（ids）
