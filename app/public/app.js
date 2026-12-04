@@ -256,7 +256,7 @@ function copyGameText(e) {
   const link = e.appid ? `https://store.steampowered.com/app/${e.appid}/` : e.url;
   const pool = POOL_LABEL[e.stage] || '未进池';
   // 创意新游没有证据分，卖点就是那条选题标题；verdict 为空时用它兜底更像一句人话
-  const fact = cleanVerdict(e.verdict) || (e.stage === 'fresh' ? e.title : '') || '—';
+  const fact = e.stage === 'fresh' ? e.title || cleanVerdict(e.verdict) || '—' : cleanVerdict(e.verdict) || '—';
   return `【${pool} ${poolScoreOf(e)}分】${nameOf(e)}\n事实：${fact}\n链接：${link}`;
 }
 
@@ -613,7 +613,7 @@ function freshCard(e, rank) {
         <span class="fr-score">${score}</span>
         <a class="fr-title" href="${esc(e.url || '#')}" target="_blank" rel="noopener">${esc(name)}</a>
       </div>
-      <p class="fr-hook">${esc(cleanVerdict(e.verdict) || e.title || '')}</p>
+      <p class="fr-hook">${esc(e.title || cleanVerdict(e.verdict) || '')}</p>
       <div class="fr-meta">
         <span class="fr-why">${esc(e.pool_why || '刚曝光')}</span>
         ${pub ? `<span class="fr-pub">${esc(pub)}</span>` : ''}
