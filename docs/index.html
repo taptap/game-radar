@@ -32,7 +32,9 @@
             <option value="14">近 14 天</option>
           </select>
           <label class="tg" for="all" title="连没过门槛的也一起看"><input type="checkbox" id="all" />含未过门槛</label>
-          <label class="tg" for="starOnly" title="只看我标过星的"><input type="checkbox" id="starOnly" />仅看标星</label>
+          <label class="tg" for="starOnly" title="只看我标过星的"><input type="checkbox" id="starOnly" />仅看收藏 (<span id="starn">0</span>)</label>
+          <button class="tg" id="copyfav" type="button" title="把标星的条目汇总成 Markdown 复制到剪贴板">复制收藏</button>
+          <button class="tg" id="dens" type="button" title="标准 / 紧凑：紧凑模式藏掉摘要，一屏多扫几条">紧凑</button>
           <button class="tg" id="unhide" type="button" title="把本地隐藏过的条目全部放回来">恢复已隐藏</button>
         </div>
       </div>
