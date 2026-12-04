@@ -36,9 +36,86 @@ const state = {
   pool: 'all',
   // 选题默认只放 15 条，展开才全量
   topicOpen: false,
-  // 只看标星
+  // 只看收藏（标星）
   starOnly: false,
+  // 即时搜索（两个雷达各存一份，切 tab 不互相干扰）
+  q: '',
+  // 选题排序：score 综合推荐 / new 最新发布 / quirk 乐子优先 / hot 全网大事
+  sort: 'score',
+  // 重点游戏快捷过滤
+  hideMajor: false, wishOnly: false, biliOnly: false,
+  // 视图密度：标准 / 紧凑
+  compact: false,
 };
+// 这些偏好只是「这台机器的显示习惯」，丢了不影响数据
+const PREF_KEY = 'radar.prefs.v1';
+function prefsAll() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } }
+function prefsSet(patch) {
+  try { localStorage.setItem(PREF_KEY, JSON.stringify({ ...prefsAll(), ...patch })); } catch {}
+}
+{ // 启动时把上次的偏好装回来
+  const p = prefsAll();
+  if (p.sort) state.sort = String(p.sort);
+  state.compact = !!p.compact;
+  if (state.compact) document.body.classList.add('compact');
+}
+
+/** 轻盈的「已复制」提示：固定底部居中，1.2 秒自动消失 */
+let toastTimer = 0;
+function toast(msg) {
+  let t = $('#toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.className = 'toast';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 1200);
+}
+
+/** 剪贴板：优先 async API，旧浏览器/非 https 退回 execCommand；都不行就弹面板让人手动复制 */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (ok) return true;
+  } catch {}
+  showCopyPanel(text);
+  return false;
+}
+
+/** 浏览器不给写剪贴板时（file:// 或权限被拒），把内容摊开让人自己按 ⌘C */
+function showCopyPanel(text) {
+  let m = $('#copypanel');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'copypanel';
+    m.className = 'copypanel';
+    m.innerHTML = `<div class="cp-box">
+      <div class="cp-head">浏览器不让自动复制，内容已选中，按 <b>⌘C</b> / <b>Ctrl+C</b> 复制</div>
+      <textarea class="cp-ta" readonly></textarea>
+      <div class="cp-foot"><button class="dbtn" type="button" data-cp-close>关闭</button></div>
+    </div>`;
+    document.body.appendChild(m);
+  }
+  const ta = m.querySelector('.cp-ta');
+  ta.value = text;
+  m.classList.add('on');
+  setTimeout(() => { ta.focus(); ta.select(); }, 30);
+}
 
 /**
  * 本地工作台状态：标星与隐藏都只存在这台浏览器里，不上传、不进库。
@@ -168,6 +245,87 @@ function stageClass(label) {
  *  没有 Steam 页的（国产自研、未上架）退回原文配图。
  *  两边都不用 capsule 封面——那是宣传物料，看不出游戏长什么样。 */
 const cardImage = (e) => e.shot || e.image || null;
+const nameOf = (e) => (e.games && e.games[0]) || e.title || '';
+const poolScoreOf = (e) => Math.round(e.stage_score != null ? e.stage_score : e.total ?? 0);
+
+/** 小工具：给编辑器用的两行文本，粘到群里就能用 */
+function copyTopicText(e) {
+  return `【${e.total}分】${e.title}\n角度：${e.angle || cleanVerdict(e.verdict) || '—'}\n链接：${e.url}`;
+}
+function copyGameText(e) {
+  const link = e.appid ? `https://store.steampowered.com/app/${e.appid}/` : e.url;
+  const pool = POOL_LABEL[e.stage] || '未进池';
+  return `【${pool} ${poolScoreOf(e)}分】${nameOf(e)}\n事实：${cleanVerdict(e.verdict) || '—'}\n链接：${link}`;
+}
+
+/** 搜索：标题、摘要、游戏名、判语、发行商、事实，空格分词全部命中才算 */
+function matchQuery(e, q) {
+  if (!q) return true;
+  const hay = [
+    e.title, e.title_zh, e.summary, e.summary_zh, e.verdict, e.angle,
+    e.facts, e.pool_why, e.source_name,
+    ...(e.games || []), ...(e.publishers || []),
+  ].filter(Boolean).join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+const quirkOf = (e) => ((e.axes || []).find((a) => a.key === 'quirk')?.score ?? 0);
+const hotOf = (e) => e.event_sources ?? 0;
+const timeOf = (e) => Date.parse(e.published_at || e.fetched_at || 0) || 0;
+const hypeOf = (e) => /Steam (?:愿望单|热门即将推出)第/.test(`${e.facts || ''} ${e.pool_why || ''}`);
+const biliOf = (e) => /播放中位数/.test(e.facts || '') || /B站/.test(e.pool_why || '');
+const majorOf = (e) => /大厂/.test(`${e.pool_why || ''} ${(e.publishers || []).join(' ')}`);
+
+function sortTopics(list, sort) {
+  const arr = [...list];
+  if (sort === 'new') arr.sort((a, b) => timeOf(b) - timeOf(a));
+  else if (sort === 'quirk') arr.sort((a, b) => quirkOf(b) - quirkOf(a) || (b.total ?? 0) - (a.total ?? 0));
+  else if (sort === 'hot') arr.sort((a, b) => hotOf(b) - hotOf(a) || (b.display_score ?? 0) - (a.display_score ?? 0));
+  else arr.sort((a, b) => (b.display_score ?? 0) - (a.display_score ?? 0));
+  return arr;
+}
+
+const SORTS = [['score', '综合推荐'], ['new', '最新发布'], ['quirk', '乐子优先'], ['hot', '全网大事']];
+
+/** 收藏数量：把缓存里所有榜单扫一遍，去重后计数 */
+function starCount() {
+  const ids = new Set();
+  for (const v of state.cache.values()) {
+    for (const e of v.entries || []) if (flagGet('star', e.item_id)) ids.add(e.item_id);
+  }
+  return ids.size;
+}
+function refreshStarCount() {
+  const n = $('#starn');
+  if (n) n.textContent = String(starCount());
+  const t = $('#copyfav');
+  if (t) t.classList.toggle('has', starCount() > 0);
+}
+
+/** 收藏清单：跨两个雷达汇总成 Markdown，开会直接粘 */
+async function copyFavorites() {
+  const [tb, gb] = await Promise.all([
+    getBoard('topic', state.days, state.all).catch(() => null),
+    getBoard('game', state.days, state.all).catch(() => null),
+  ]);
+  const ts = (tb?.entries || []).filter((e) => flagGet('star', e.item_id)).sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
+  const gs = (gb?.entries || []).filter((e) => flagGet('star', e.item_id));
+  if (!ts.length && !gs.length) { toast('还没有收藏，先点 ☆'); return; }
+  const md = [`# 选题雷达收藏 · ${new Date().toLocaleDateString('zh-CN')}`, ''];
+  if (ts.length) {
+    md.push(`## 选题 ${ts.length} 条`, '');
+    for (const e of ts) md.push(`- 【${e.total}分】${e.title}${e.angle ? `｜角度：${e.angle}` : ''}（${e.url}）`);
+    md.push('');
+  }
+  if (gs.length) {
+    md.push(`## 重点游戏 ${gs.length} 款`, '');
+    for (const e of gs) {
+      const link = e.appid ? `https://store.steampowered.com/app/${e.appid}/` : e.url;
+      md.push(`- 【${POOL_LABEL[e.stage] || '未进池'} ${poolScoreOf(e)}分】${nameOf(e)}${cleanVerdict(e.verdict) ? `｜${cleanVerdict(e.verdict)}` : ''}（${link}）`);
+    }
+  }
+  const ok = await copyText(md.join('\n'));
+  toast(ok ? `已复制 ${ts.length + gs.length} 条收藏` : '复制失败，请手动选择文本');
+}
 
 // 老版本提示词会把「为什么值得看一眼：」这类引语抄进结论，新分数已剥掉，
 // 这里再兜一层，保证旧数据也不会把引语当前缀印出来。
@@ -244,6 +402,7 @@ function card(e, passing, lead, prevSrc, radar, ctx = {}) {
       ${lead && e.angle && radar === 'topic' ? `<p class="a">${esc(e.angle)}</p>` : ''}
     </div>
     ${cover}
+    <button class="copybtn" data-copy-one="topic" data-id="${e.item_id}" title="复制这条选题：分数＋角度＋链接">复制</button>
   </article>`;
 }
 
@@ -251,6 +410,8 @@ function card(e, passing, lead, prevSrc, radar, ctx = {}) {
 const POOL_LABEL = { upcoming: '抢跑', launch: '首发', surge: '黑马' };
 /** item_id → 条目。抽屉按 id 回取数据，不用把整条 JSON 塞进 DOM 属性里 */
 const GAME_ENTRIES = new Map();
+// 复制按钮只拿到 id，完整字段（角度、事实、appid）在这里回取
+const COPY_MAP = new Map();
 
 /**
  * 抽屉内容分四段：是什么 → 事实摘要 → 还缺什么 → 原始外部数据。
@@ -475,6 +636,7 @@ function gameCard(e, ctx = {}) {
       ${tags.length ? `<div class="gtags">${tags.slice(0, 2).join('')}</div>` : ''}
       <div class="gfoot">
         <span class="gf-l">${esc(footL)}</span>
+        <button class="copybtn gf-copy" data-copy-one="game" data-id="${e.item_id}" title="复制这款游戏：池子＋分数＋事实＋链接">复制</button>
       </div>
     </div>
   </article>`;
@@ -514,7 +676,18 @@ async function renderBoard(radar) {
     // 否则焦点吃掉的东西会让「抢跑 0 款」这种假空缺出现。
     .filter((e) => radar !== 'topic' || !focusIds.has(e.item_id))
     .filter((e) => !flagGet('hide', e.item_id))
-    .filter((e) => !state.starOnly || flagGet('star', e.item_id));
+    .filter((e) => !state.starOnly || flagGet('star', e.item_id))
+    // 即时搜索：两个雷达共用一套匹配，命中标题/摘要/游戏名/判语/发行商/事实
+    .filter((e) => matchQuery(e, state.q));
+  // 排序只对选题有意义（重点游戏有池子和名额，顺序就是池内排名，不能乱动）
+  if (radar === 'topic') list = sortTopics(list, state.sort);
+  else {
+    if (state.hideMajor) list = list.filter((e) => !majorOf(e));
+    if (state.wishOnly) list = list.filter(hypeOf);
+    if (state.biliOnly) list = list.filter(biliOf);
+  }
+  // 复制按钮靠 id 回取完整字段（角度、facts、appid 都只在原始条目里）
+  for (const e of list) COPY_MAP.set(`${radar}:${e.item_id}`, e);
 
   // 上面的「今日焦点」是今天的事，下面是按天数筛的榜单——给它一个固定名字，
   // 时间窗口的开关就放在它旁边，读者不用抬头去右上角找。
@@ -528,10 +701,18 @@ async function renderBoard(radar) {
   const daysSel = `<select class="bl-days" data-days>${[1, 3, 7, 14]
     .map((v) => `<option value="${v}"${state.days === v ? ' selected' : ''}>${DAY_TEXT[v]}</option>`)
     .join('')}</select>`;
+  const sortSel = `<select class="sel sort" data-sort aria-label="排序方式">${SORTS.map(
+    ([v, t]) => `<option value="${v}"${state.sort === v ? ' selected' : ''}>${t}</option>`
+  ).join('')}</select>`;
   const head =
     radar === 'game'
       ? ''
-      : `<div class="boardlabel"><span class="bl-t">${label.t}</span><span class="bl-right">${daysSel}</span></div>`;
+      : `<div class="topictool">
+          <input class="q" type="search" data-q="topic" value="${esc(state.q)}" placeholder="搜标题 / 摘要 / 游戏 / 判语" />
+          ${sortSel}
+          <span class="tcount">${list.length} 条</span>
+          <span class="bl-right">${daysSel}</span>
+        </div>`;
   // 重点游戏不再单独渲染「今日焦点」大框：它和抢跑池是同一批游戏，
   // 上面摆一遍、下面再摆一遍，只会让人怀疑是不是两份数据。
   const mk = radar === 'topic' ? mustKnowStrip(await getMustKnow()) : '';
@@ -542,6 +723,7 @@ async function renderBoard(radar) {
     surge: { t: '黑马' },
   };
   let bodyHtml;
+
   if (radar === 'game') {
     // 抽屉按 id 回取，先把这一屏的条目登记好（切池/换窗口都会重登）
     for (const e of list) GAME_ENTRIES.set(String(e.item_id), e);
@@ -562,11 +744,31 @@ async function renderBoard(radar) {
     ]
       .map(([k, t]) => `<button class="pill${state.pool === k ? ' on' : ''}" data-pool="${k}">${t} <span class="pn">${counts[k]}</span></button>`)
       .join('');
-    const stages = state.pool === 'all' ? Object.keys(poolHeads) : [state.pool];
+    const noHit = list.length ? '' : `<div class="empty">没有匹配的作品。换个关键词，或把快捷筛选取消。</div>`;
+    // 本地 /api/board 不带 stage（分池是导出时才算的），这时候按平铺网格渲染，
+    // 否则本地开发页会显示「三个池子全是 0 款」这种假空缺。
+    const unpooled = list.length > 0 && counts.all === 0;
+    const stages = unpooled ? [] : state.pool === 'all' ? Object.keys(poolHeads) : [state.pool];
     // 胶囊靠左、时间选择靠右，同一行；网格与它们共用 wrap 的左右边界，
     // 所以这里不再包白色容器，卡片直接铺在 #F4F5F7 上。
+    const gf = [
+      ['hideMajor', '隐藏大厂'],
+      ['wishOnly', 'Steam 愿望单上榜'],
+      ['biliOnly', '有 B 站热度'],
+    ]
+      .map(([k, t]) => `<label class="tg sm"><input type="checkbox" data-gf="${k}"${state[k] ? ' checked' : ''} />${t}</label>`)
+      .join('');
     bodyHtml =
-      `<div class="gametool"><div class="pills">${pills}</div>${daysSel}</div>` +
+      `<div class="gametool">${unpooled ? '' : `<div class="pills">${pills}</div>`}` +
+      `<div class="gfilters">${gf}</div>` +
+      `<input class="q" type="search" data-q="game" value="${esc(state.q)}" placeholder="搜游戏名 / 发行商 / 事实" />` +
+      `${daysSel}</div>` +
+      (unpooled
+        ? `<div class="poolhead"><span class="ph-t">全部</span><span class="ph-c">${list.length} 款</span></div>` +
+          `<div class="grid">` +
+          (() => { let fc = 0; return list.map((e, i) => gameCard(e, { focus: focusIds.has(e.item_id) && fc++ < 2, rank: i + 1 })).join(''); })() +
+          `</div>`
+        : '') +
       stages
         .map((stage) => {
           const rows = byStage[stage] || [];
@@ -582,6 +784,7 @@ async function renderBoard(radar) {
           );
         })
         .join('');
+    bodyHtml = noHit + bodyHtml;
   } else {
     // 首屏只放 15 条：再往下就是「今天第三条以后的事」，不该让人先滚屏再思考。
     const TOP = 15;
@@ -589,6 +792,7 @@ async function renderBoard(radar) {
     bodyHtml = shown
       .map((e, i) => card(e, e.pass !== false, i === 0, i ? shown[i - 1].source_name : null, radar))
       .join('');
+    if (!list.length) bodyHtml = `<div class="empty">没有匹配的条目。换个关键词，或把筛选清掉。</div>`;
     const rest = list.length - shown.length;
     if (rest > 0) {
       bodyHtml += `<button class="expand" data-act="expand">展开剩余 ${rest} 条</button>`;
@@ -860,6 +1064,8 @@ const RENDER = { topic: () => renderBoard('topic'), game: () => renderBoard('gam
 function switchView(v) {
   if (!RENDER[v]) v = 'topic';
   state.view = v;
+  // 搜索词只属于当前榜单：切 tab 还留着上一条筛选，会让人以为内容变少了
+  state.q = '';
   // 榜单页自带一个时间选择器（标签行里），右上角那个就藏起来，避免出现两个。
   const topSel = $('#days');
   if (topSel) {
@@ -878,7 +1084,7 @@ function switchView(v) {
   if (location.hash !== `#${v}`) history.replaceState(null, '', `#${v}`);
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   document.querySelectorAll('.view').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${v}`));
-  RENDER[v]();
+  Promise.resolve(RENDER[v]()).then(refreshStarCount);
 }
 
 window.addEventListener('hashchange', () => switchView(location.hash.slice(1) || 'topic'));
@@ -895,6 +1101,19 @@ $('#days').addEventListener('change', (e) => {
 });
 // 榜单标签行里的时间选择器（每次重绘都是新节点，用委托）
 document.addEventListener('change', (e) => {
+  const sort = e.target.closest && e.target.closest('select[data-sort]');
+  if (sort) {
+    state.sort = sort.value;
+    prefsSet({ sort: state.sort });
+    RENDER[state.view]();
+    return;
+  }
+  const gf = e.target.closest && e.target.closest('input[data-gf]');
+  if (gf) {
+    state[gf.dataset.gf] = gf.checked;
+    RENDER[state.view]();
+    return;
+  }
   const s = e.target.closest && e.target.closest('select[data-days]');
   if (!s) return;
   state.days = Number(s.value);
@@ -902,6 +1121,29 @@ document.addEventListener('change', (e) => {
   const top = $('#days');
   if (top) top.value = String(state.days);
   if (state.view === 'topic' || state.view === 'game') RENDER[state.view]();
+});
+
+// 即时搜索：输入时只重绘榜单，重绘后把焦点和光标放回去，否则每敲一个字都要重新点输入框
+let qTimer = 0;
+function restoreQ(radar, caret) {
+  const inp = document.querySelector(`[data-q="${radar}"]`);
+  if (!inp) return;
+  inp.focus();
+  const p = Math.max(0, Math.min(caret ?? inp.value.length, inp.value.length));
+  try { inp.setSelectionRange(p, p); } catch {}
+}
+document.addEventListener('input', (e) => {
+  const box = e.target.closest && e.target.closest('[data-q]');
+  if (!box) return;
+  const radar = box.dataset.q;
+  const caret = box.selectionStart ?? box.value.length;
+  state.q = box.value;
+  clearTimeout(qTimer);
+  qTimer = setTimeout(async () => {
+    await RENDER[radar]();
+    restoreQ(radar, caret);
+    refreshStarCount();
+  }, 180);
 });
 
 $('#all').addEventListener('change', (e) => {
@@ -917,6 +1159,16 @@ $('#unhide').addEventListener('click', () => {
   flagsClear('hide');
   RENDER[state.view]();
 });
+// 视图密度：紧凑模式藏掉摘要与次要标签，一屏多扫几条
+$('#dens').addEventListener('click', (e) => {
+  state.compact = !state.compact;
+  document.body.classList.toggle('compact', state.compact);
+  prefsSet({ compact: state.compact });
+  e.currentTarget.textContent = state.compact ? '标准' : '紧凑';
+  RENDER[state.view]();
+  refreshStarCount();
+});
+$('#copyfav').addEventListener('click', copyFavorites);
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#drawer').classList.contains('on')) {
@@ -947,7 +1199,7 @@ document.addEventListener('click', async (e) => {
     if (kind === 'star' || kind === 'hide') {
       const id = Number(act.dataset.id);
       flagToggle(kind, id);
-      RENDER[state.view]();
+      Promise.resolve(RENDER[state.view]()).then(refreshStarCount);
       return;
     }
     if (kind === 'expand') {
@@ -955,6 +1207,20 @@ document.addEventListener('click', async (e) => {
       RENDER[state.view]();
       return;
     }
+  }
+  // 单条复制：选题给「分数＋角度＋链接」，重点游戏给「池子＋分数＋事实＋链接」
+  const cp = e.target.closest('[data-copy-one]');
+  if (cp) {
+    const radar = cp.dataset.copyOne;
+    const item = COPY_MAP.get(`${radar}:${cp.dataset.id}`);
+    if (item) {
+      const ok = await copyText(radar === 'game' ? copyGameText(item) : copyTopicText(item));
+      const old = cp.textContent;
+      cp.textContent = ok ? '已复制' : '失败';
+      toast(ok ? '已复制' : '复制失败，请手动选择');
+      setTimeout(() => { cp.textContent = old === '复制' ? '复制' : old; }, 1200);
+    }
+    return;
   }
   // 点卡片空白处（不是右上角 ☆/×，也不是封面和标题上的链接）→ 滑出详情抽屉
   const wgi = e.target.closest('.wgi');
@@ -979,6 +1245,10 @@ document.addEventListener('click', async (e) => {
     RENDER[state.view]();
     return;
   }
+  if (e.target.closest('[data-cp-close]') || (e.target.id === 'copypanel')) {
+    $('#copypanel')?.classList.remove('on');
+    return;
+  }
   if (e.target.closest('[data-act="unhide"]')) {
     flagsClear('hide');
     RENDER[state.view]();
@@ -993,6 +1263,9 @@ document.addEventListener('click', async (e) => {
     setTimeout(() => (b.textContent = old), 1200);
   } catch {}
 });
+
+// 启动时把上次的密度设回去（按钮文案跟着走）
+$('#dens').textContent = state.compact ? '标准' : '紧凑';
 
 detectMode().then(() => {
   loadStats();
