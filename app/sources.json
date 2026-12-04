@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-03T07:48:01.736Z",
+  "updatedAt": "2026-12-04T04:44:35.285Z",
   "note": "信源配置。改这里不用改代码。tier 3=一手官方，2=准一手，1=二手聚合。格式说明见 docs/sources.md",
   "sources": [
     {
@@ -302,6 +302,20 @@
       "headers": {},
       "adapter": {},
       "note": "2026-12-02 实测 50 条/次，繁中原样上板不翻译（region=cn → lang=zh）。⚠ 本机 DNS 被污染（www.4gamers.com.tw 解析到 31.13.94.23 这个 Facebook IP，直连超时），实测是用 DoH 拿到真实 CloudFront IP + curl --resolve 验证的；GitHub Actions 的 DNS 正常，CI 里应能直连。若 CI 报 fetch 失败，先怀疑这一点而不是源挂了。内容偏「全球游戏圈热梗、二游争议、玩家温情故事」。"
+    },
+    {
+      "id": "automaton",
+      "name": "Automaton",
+      "role": "media",
+      "region": "jp",
+      "type": "rss",
+      "url": "https://automaton-media.com/feed/",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-04 实测 200 / 60 条，parseFeed 全解析（ISO 时间、摘要 39–84 字符）。日文源，专盯日本推特奇葩游戏与二次元热梗（「11月Steam发售游戏80%同接10人未满」这类），region=jp → lang=ja 会走 translate.ts 翻中文。英文版 /en/feed/ 只有 30 条且与日文版重复，不接。"
     },
     {
       "id": "bahamut_gnn",

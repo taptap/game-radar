@@ -15,20 +15,6 @@
       "note": "302 到 www.ign.com/rss/articles/feed（等价），单次 20 条；有 atom:next 可翻页 ?start=20&count=20。description 为空，摘要在 content:encoded 里。"
     },
     {
-      "id": "gematsu",
-      "name": "Gematsu",
-      "role": "overseas",
-      "region": "global",
-      "type": "rss",
-      "url": "https://www.gematsu.com/feed",
-      "tier": 2,
-      "enabled": true,
-      "intervalMin": 60,
-      "headers": {},
-      "adapter": {},
-      "note": "本批信噪比最高的媒体源：标题直接就是档期（XX launches March 4, 2027 in Japan），category 带平台(PC/Switch/PS5)和厂商名，适合筛引进线索。单次 20 条。"
-    },
-    {
       "id": "eurogamer",
       "name": "Eurogamer",
       "role": "overseas",
@@ -83,23 +69,6 @@
       "headers": {},
       "adapter": {},
       "note": "行业/商业向（并购、财报、人事、发行协议）。游戏本身信息少，但对「某发行商在找亚洲发行」「某 IP 易主」这类引进业务线索价值高。"
-    },
-    {
-      "id": "reddit_r_games",
-      "name": "Reddit r/games",
-      "role": "community",
-      "region": "global",
-      "type": "rss",
-      "url": "https://www.reddit.com/r/games/.rss",
-      "tier": 2,
-      "enabled": true,
-      "intervalMin": 60,
-      "headers": {
-        "User-Agent": "game-radar/0.1 (by tap-editor)",
-        "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8"
-      },
-      "adapter": {},
-      "note": "★ 必须用 .rss，hot.json 已被 Reddit 网络层封死（403 blocked by network security，换 UA 无效）。.rss 单次 25 条，Atom，带 updated 时间。UA 必须是自定义的 game-radar/0.1，浏览器 UA 反而 403。列表顺序=热榜位次，当热度用；但 .rss 不返回 score/comments 数值。短时间重复请求会 429，间隔不要低于 60 分钟。"
     },
     {
       "id": "ps_blog",
@@ -162,14 +131,24 @@
       "intervalMin": 60,
       "headers": {},
       "adapter": {
-        "sections": ["top_sellers.items", "new_releases.items", "coming_soon.items"],
+        "sections": [
+          "top_sellers.items",
+          "new_releases.items",
+          "coming_soon.items"
+        ],
         "urlTemplate": "https://store.steampowered.com/app/{id}",
         "map": {
-          "title": ["name"],
+          "title": [
+            "name"
+          ],
           "url": [],
           "summary": [],
           "publishedAt": [],
-          "image": ["large_capsule_image", "small_capsule_image", "header_image"],
+          "image": [
+            "large_capsule_image",
+            "small_capsule_image",
+            "header_image"
+          ],
           "author": []
         },
         "enrich": "steamApp",
@@ -206,6 +185,20 @@
       "note": "日本一手游戏资讯，RSS 1.0（rdf:RDF 包 item，parseFeed 通吃），100 条/次，dc:date 是 ISO+09:00。日文标题要过 translate.ts 翻成中文（region=jp → lang=ja）。"
     },
     {
+      "id": "automaton",
+      "name": "Automaton",
+      "role": "media",
+      "region": "jp",
+      "type": "rss",
+      "url": "https://automaton-media.com/feed/",
+      "tier": 2,
+      "enabled": true,
+      "intervalMin": 60,
+      "headers": {},
+      "adapter": {},
+      "note": "2026-12-04 实测 200 / 60 条，parseFeed 全解析（ISO 时间、摘要 39–84 字符）。日文源，专盯日本推特奇葩游戏与二次元热梗（「11月Steam发售游戏80%同接10人未满」这类），region=jp → lang=ja 会走 translate.ts 翻中文。英文版 /en/feed/ 只有 30 条且与日文版重复，不接。"
+    },
+    {
       "id": "itch_discover",
       "name": "itch.io 独立游戏",
       "role": "platform",
@@ -219,7 +212,7 @@
       "adapter": {},
       "note": "36 条/次，标题带 [Free] [Visual Novel] [Windows] 这类标签（collector 会剥掉方括号尾巴）。是「新且热」不是「最新」，日期里有去年的老游戏，所以抓完按 30 天窗口过滤——只留能进抢跑池的极早期苗子。"
     },
-{
+    {
       "id": "dexerto",
       "name": "Dexerto Gaming",
       "role": "overseas",
@@ -247,7 +240,7 @@
       "adapter": {},
       "note": "2026-12-03 实测 200 / 34KB / 20 条，parseFeed 20/20，标题时间首图齐全、无需 adapter。内容正是海外首曝、Steam 页面开放、定档与移植（「Kuro Games announces…」「Zaleste delayed to 2027」）。注意 feed 只给 20 条≈一整天发稿量，间隔必须 ≤60 分钟，这里取 45。"
     },
-{
+    {
       "id": "insider_gaming",
       "name": "Insider Gaming",
       "role": "overseas",
