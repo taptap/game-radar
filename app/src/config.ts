@@ -116,7 +116,7 @@ export function isAnnualFranchise(text: string): boolean {
 export const GAME_BLOCK_NAMES = String(
   process.env.GAME_BLOCK_NAMES ||
     // 中英双语都列：模型抽游戏名时经常给英文原名（Grand Theft Auto VI），只写中文会漏。
-    'GTA,grand theft auto,侠盗猎车手,上古卷轴,elder scrolls,恋与深空,王者荣耀,原神,genshin,崩坏,honkai,三角洲行动,使命召唤,call of duty,战地,刺客信条,生化危机,resident evil,最终幻想,final fantasy,塞尔达,zelda,马力欧,mario,宝可梦,pokemon,星之卡比,kirby,勇者斗恶龙,dragon quest,光环,极限竞速,命运,destiny,elden ring,艾尔登法环,diablo,暗黑破坏神,minecraft,我的世界,splatoon,斯普拉遁'
+    'GTA,grand theft auto,侠盗猎车手,上古卷轴,elder scrolls,恋与深空,王者荣耀,原神,genshin,崩坏,honkai,三角洲行动,使命召唤,call of duty,战地,刺客信条,生化危机,resident evil,最终幻想,final fantasy,塞尔达,zelda,马力欧,mario,宝可梦,pokemon,星之卡比,kirby,勇者斗恶龙,dragon quest,光环,极限竞速,命运,destiny,elden ring,艾尔登法环,diablo,暗黑破坏神,minecraft,我的世界,splatoon,斯普拉遁,死亡搁浅,death stranding,潜龙谍影,metal gear'
 )
   .split(',')
   .map((x) => x.trim())
@@ -128,6 +128,20 @@ export const GAME_BLOCK_NAMES = String(
  * 海外大型发行商与主机第一方只做轻度降权（池内分 ×0.8），让常规大作退居后排，
  * 真正的破圈作依然能挤进池子。
  */
+/**
+ * 创意新游的额外一票否决：大牌制作人的新项目。
+ * 这类作品标题里通常只有制作人名字、没有发行商字段（《OD》就是小岛秀夫 + Xbox），
+ * 靠 publishers 拦不住，所以在这一池里按人名兜一层。
+ * 只影响「创意新游」——选题雷达与三池都不看这份名单。
+ */
+export const FRESH_BLOCK_CREATORS = String(
+  process.env.FRESH_BLOCK_CREATORS ||
+    '小岛秀夫,hideo kojima,宫崎英高,hidetaka miyazaki,横尾太郎,yoko taro,樱井政博,masahiro sakurai,三上真司,shinji mikami,神谷英树,hideki kamiya,陈星汉,jenova chen'
+)
+  .split(',')
+  .map((x) => x.trim())
+  .filter(Boolean);
+
 export const GAME_BLOCK_PUBLISHERS = String(
   process.env.GAME_BLOCK_PUBLISHERS || 'Tencent,NetEase,HoYoverse,miHoYo'
 )
@@ -166,6 +180,9 @@ export const GAME_MAJOR_PUBLISHERS = String(
       'Embracer',
       'Prime Matter',
       'Digital Extremes',
+      // 2026-12 补：Kojima Productions 自研自发（《OD》《死亡搁浅》），
+      // 与第一方同级——这类「大牌制作人的新项目」不该占用创意新游的名额。
+      'Kojima Productions',
     ].join(',')
 )
   .split(',')

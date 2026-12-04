@@ -16,7 +16,7 @@
  * 编辑扫一眼就知道今天有没有货，不用猜「为什么今天一条都没有」。
  */
 
-import { FRESH_MIN_SCORE, GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS, isAnnualFranchise, isBlockedPublisher, isMajorPublisher } from './config.ts';
+import { FRESH_BLOCK_CREATORS, FRESH_MIN_SCORE, GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS, isAnnualFranchise, isBlockedPublisher, isMajorPublisher } from './config.ts';
 import { parseEvidence } from './evidence.ts';
 import type { BoardEntry } from './pipeline.ts';
 
@@ -357,6 +357,11 @@ export function buildFreshPicks(topics: BoardEntry[], input: FreshInput, limit =
     // 大 IP / 年货不进这一池：它们不缺曝光，也不会是我们能去谈的独立新游
     if (isAnnualFranchise(name)) continue;
     if (GAME_BLOCK_NAMES.some((x) => name.toLowerCase().includes(x.toLowerCase()))) continue;
+
+    // 大牌制作人的新项目：标题里通常只写人名、没有发行商字段（《OD》= 小岛秀夫 + Xbox），
+    // 靠 publishers 拦不住，所以在这一池里按人名再兜一层。
+    const titleText = `${e.title ?? ''} ${e.summary ?? ''}`.toLowerCase();
+    if (FRESH_BLOCK_CREATORS.some((x) => titleText.includes(x.toLowerCase()))) continue;
 
     const steam = input.steamOf(name);
     // 只有「确定卖过了」才排除；缺发售日的商店页留给这一池（正是我们要的早期信号）
