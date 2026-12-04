@@ -69,6 +69,12 @@ export function mergeTradPairs(days = 3): number {
     since
   );
   log(`[繁简] 取到条目标题 ${itemRows.length} 条`);
+  // 临时诊断：把马斯克相关的条目与事件都打出来，确认它们到底在不在候选里。
+  const probe = q<{ event_id: number | null; title: string; published_at: string | null; fetched_at: string }>(
+    `SELECT event_id, title, published_at, fetched_at FROM items
+     WHERE title LIKE '%馬斯克%' OR title LIKE '%马斯克%' LIMIT 8`
+  );
+  for (const r of probe) log(`[繁简][probe] ev=${r.event_id} pub=${r.published_at} title=${r.title.slice(0, 34)}`);
   const titlesOf = new Map<number, string[]>();
   for (const r of itemRows) {
     const arr = titlesOf.get(r.event_id) ?? [];
