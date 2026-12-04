@@ -153,6 +153,13 @@ export const GAME_MAJOR_PUBLISHERS = String(
       'Level-5',
       'FromSoftware',
       'Nexon',
+      // 2026-12 补：Metro 2039（Deep Silver）、Soulframe（Digital Extremes，
+      // 腾讯全资但自研自发）这类欧美中大型发行商，按「大厂」降权而不是拉黑。
+      'Deep Silver',
+      'Plaion',
+      'Embracer',
+      'Prime Matter',
+      'Digital Extremes',
     ].join(',')
 )
   .split(',')
