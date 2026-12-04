@@ -115,7 +115,8 @@ export function isAnnualFranchise(text: string): boolean {
 
 export const GAME_BLOCK_NAMES = String(
   process.env.GAME_BLOCK_NAMES ||
-    'GTA,侠盗猎车手,上古卷轴,恋与深空,王者荣耀,原神,崩坏,三角洲行动,使命召唤,战地,刺客信条,生化危机,最终幻想,塞尔达,马力欧,宝可梦,光环,极限竞速,命运,使命召唤'
+    // 中英双语都列：模型抽游戏名时经常给英文原名（Grand Theft Auto VI），只写中文会漏。
+    'GTA,grand theft auto,侠盗猎车手,上古卷轴,elder scrolls,恋与深空,王者荣耀,原神,genshin,崩坏,honkai,三角洲行动,使命召唤,call of duty,战地,刺客信条,生化危机,resident evil,最终幻想,final fantasy,塞尔达,zelda,马力欧,mario,宝可梦,pokemon,星之卡比,kirby,勇者斗恶龙,dragon quest,光环,极限竞速,命运,destiny,elden ring,艾尔登法环,diablo,暗黑破坏神,minecraft,我的世界,splatoon,斯普拉遁'
 )
   .split(',')
   .map((x) => x.trim())

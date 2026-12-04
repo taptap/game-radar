@@ -306,6 +306,12 @@ export interface FreshSteam {
   comingSoon: boolean;
   /** 已发售天数；有值就直接排除 */
   releasedDays: number | null;
+  /**
+   * 是否「确定已经卖过了」。只有解析出过去的发售日才算 true——
+   * 商店页缺发售日（抢先体验、页面没写）不能被当成已发售，
+   * 否则刚曝光的新游会因为「有 appid 但没有日期」被误杀。
+   */
+  released: boolean;
   publishers: string[];
 }
 
@@ -353,11 +359,8 @@ export function buildFreshPicks(topics: BoardEntry[], input: FreshInput, limit =
     if (GAME_BLOCK_NAMES.some((x) => name.toLowerCase().includes(x.toLowerCase()))) continue;
 
     const steam = input.steamOf(name);
-    if (steam?.releasedDays != null) continue; // 已经上线了，交给首发/黑马池
-    if (steam && !steam.comingSoon && steam.appid) {
-      // 有商店页但状态不是「尚未发售」，说明早就卖了，不要混进来
-      continue;
-    }
+    // 只有「确定卖过了」才排除；缺发售日的商店页留给这一池（正是我们要的早期信号）
+    if (steam?.released) continue;
     if (steam?.publishers?.length) {
       if (isBlockedPublisher(steam.publishers)) continue;
       // 大厂作品不占这个「早期苗子」的位置（《潜水员戴夫》那种仍会在三池里出现）

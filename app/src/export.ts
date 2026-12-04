@@ -108,6 +108,7 @@ function buildFreshFromTopics(taken: { names: Set<string>; appids: Set<string> }
         appid: r.steam_appid,
         comingSoon: Number.isFinite(rel) ? rel > Date.now() : false,
         releasedDays: releasedDays != null && releasedDays >= 0 ? releasedDays : null,
+        released: releasedDays != null && releasedDays >= 0,
         publishers: Array.isArray(meta.publishers) ? meta.publishers : [],
       };
       for (const key of [r.name, r.name_cn]) if (key) steamMap.set(key.trim().toLowerCase(), info);

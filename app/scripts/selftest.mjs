@@ -211,8 +211,9 @@ console.log('\n[12] 创意新游（第四池）');
     scored_at: '', ...over,
   });
   const input = (steam) => ({ steamOf: () => steam, takenNames: new Set(), takenAppids: new Set() });
+  const S = (over) => ({ appid: '1', comingSoon: true, releasedDays: null, released: false, publishers: [], ...over });
 
-  const hit = buildFreshPicks([topic({})], input({ appid: '123', comingSoon: true, releasedDays: null, publishers: ['Tiny Studio'] }));
+  const hit = buildFreshPicks([topic({})], input(S({ appid: '123', publishers: ['Tiny Studio'] })));
   ok('未发售的独立新游进池', hit.length === 1 && hit[0].stage === 'fresh');
   ok('池内分用选题分', hit[0]?.stage_score === 80);
   ok('写清进池由头', /尚未发售/.test(hit[0]?.pool_why || ''));
@@ -223,9 +224,10 @@ console.log('\n[12] 创意新游（第四池）');
   ok('分数不够不收', buildFreshPicks([topic({ total: 74 })], input(null)).length === 0);
   ok('两个游戏名不收（合集/对比）', buildFreshPicks([topic({ games: ['Erosion', 'Apomo District'] })], input(null)).length === 0);
   ok('没有游戏名不收', buildFreshPicks([topic({ games: [] })], input(null)).length === 0);
-  ok('已发售不收', buildFreshPicks([topic({})], input({ appid: '1', comingSoon: false, releasedDays: 120, publishers: [] })).length === 0);
-  ok('大厂不收', buildFreshPicks([topic({})], input({ appid: '1', comingSoon: true, releasedDays: null, publishers: ['CAPCOM Co., Ltd.'] })).length === 0);
-  ok('被屏蔽发行商不收', buildFreshPicks([topic({})], input({ appid: '1', comingSoon: true, releasedDays: null, publishers: ['Tencent'] })).length === 0);
+  ok('已发售不收', buildFreshPicks([topic({})], input(S({ comingSoon: false, releasedDays: 120, released: true }))).length === 0);
+  ok('大厂不收', buildFreshPicks([topic({})], input(S({ publishers: ['CAPCOM Co., Ltd.'] }))).length === 0);
+  ok('被屏蔽发行商不收', buildFreshPicks([topic({})], input(S({ publishers: ['Tencent'] }))).length === 0);
+  ok('有商店页但缺发售日仍收（抢先体验/页面没写）', buildFreshPicks([topic({})], input(S({ comingSoon: false }))).length === 1);
   ok('老游戏新闻不收（没有新游信号词）', buildFreshPicks([topic({ title: '《Erosion》被起诉，玩家索赔 100 万' })], input(null)).length === 0);
   ok('大 IP 不收', buildFreshPicks([topic({ games: ['侠盗猎车手6（GTA6）'] })], input(null)).length === 0);
   ok('已进三池的不重复', buildFreshPicks([topic({})], { ...input(null), takenNames: new Set(['erosion']) }).length === 0);
