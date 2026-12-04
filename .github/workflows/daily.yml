@@ -112,6 +112,8 @@ jobs:
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          # 前排归并专用：这一步要一次看 80 个事件，不能用「先想半天」的推理模型
+          LLM_MERGE_MODEL: ${{ secrets.LLM_MERGE_MODEL }}
         run: node --disable-warning=ExperimentalWarning src/cli.ts score --radar=${{ inputs.ids_radar || 'game' }} --ids=${{ inputs.ids }}
 
       # 定向重打后顺手打印一次「这几条为什么进/没进池」，日志里就能看出是哪道闸门拦的。
@@ -127,6 +129,8 @@ jobs:
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          # 前排归并专用：这一步要一次看 80 个事件，不能用「先想半天」的推理模型
+          LLM_MERGE_MODEL: ${{ secrets.LLM_MERGE_MODEL }}
           FETCH_DELAY_MS: '1200'
           LLM_MAX_CALLS_PER_RUN: '950'
           CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
