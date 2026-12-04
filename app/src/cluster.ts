@@ -49,32 +49,22 @@ export function tradMergeScore(
   return { sim, sameWork };
 }
 
-export function mergeTradPairs(days = 3): number {
+export function mergeTradPairs(days = 7): number {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const rows = q<EventRow>(
     `SELECT id, title, first_at, last_at FROM events
-     WHERE last_at >= ? ORDER BY last_at DESC LIMIT 300`,
+     WHERE last_at >= ? ORDER BY last_at DESC LIMIT 2000`,
     since
   );
   if (rows.length < 2) return 0;
-  log(`[繁简] 扫描近 ${days} 天事件 ${rows.length} 个`);
   // 事件标题只是「第一篇条目的标题」，同一件事换家媒体就是另一种写法，
-  // 所以要拿事件内每一条的标题去比（最多 4 条，够用且便宜）。
+  // 所以拿事件内每一条的标题去比（最多 4 条，够用且便宜）。
   const itemRows = q<{ event_id: number; title: string }>(
     `SELECT event_id, title FROM items
      WHERE event_id IN (${rows.map(() => '?').join(',')})
-       AND COALESCE(published_at, fetched_at) >= ?
      ORDER BY COALESCE(published_at, fetched_at) DESC`,
-    ...rows.map((r) => r.id),
-    since
+    ...rows.map((r) => r.id)
   );
-  log(`[繁简] 取到条目标题 ${itemRows.length} 条`);
-  // 临时诊断：把马斯克相关的条目与事件都打出来，确认它们到底在不在候选里。
-  const probe = q<{ event_id: number | null; title: string; published_at: string | null; fetched_at: string }>(
-    `SELECT event_id, title, published_at, fetched_at FROM items
-     WHERE title LIKE '%馬斯克%' OR title LIKE '%马斯克%' ORDER BY id DESC LIMIT 8`
-  );
-  for (const r of probe) log(`[繁简][probe] ev=${r.event_id} pub=${r.published_at} title=${r.title.slice(0, 34)}`);
   const titlesOf = new Map<number, string[]>();
   for (const r of itemRows) {
     const arr = titlesOf.get(r.event_id) ?? [];
@@ -85,39 +75,54 @@ export function mergeTradPairs(days = 3): number {
     const list = titlesOf.get(ev.id) ?? [];
     return list.length ? list : [ev.title];
   };
-  const brackets = (t: string) =>
-    new Set((t.match(/《([^》]+)》/g) ?? []).map((x) => foldTrad(x).toLowerCase().replace(/\s+/g, '')));
+  const foldName = (x: string) => foldTrad(x).toLowerCase().replace(/\s+/g, '');
+  const brackets = (t: string) => new Set((t.match(/《([^》]+)》/g) ?? []).map(foldName));
   const hasTrad = (t: string) => foldTrad(t) !== t;
 
+  // 按「作品名」分组再比：3 天就有上千个事件，两两比太贵，
+  // 而繁简重复几乎都发生在同一部作品上（《暗黑破壞神4》/《暗黑破坏神4》）。
+  const byWork = new Map<string, Set<number>>();
+  for (const ev of rows) {
+    for (const t of textsOf(ev)) {
+      for (const w of brackets(t)) {
+        const set = byWork.get(w) ?? new Set<number>();
+        set.add(ev.id);
+        byWork.set(w, set);
+      }
+    }
+  }
+  const byId = new Map(rows.map((r) => [r.id, r]));
   let merged = 0;
   const dead = new Set<number>();
-  for (let i = 0; i < rows.length; i++) {
-    const a = rows[i];
-    if (dead.has(a.id)) continue;
-    const aList = textsOf(a);
-    for (let j = i + 1; j < rows.length; j++) {
-      const b = rows[j];
-      if (dead.has(b.id)) continue;
-      const bList = textsOf(b);
-      if (!aList.some(hasTrad) && !bList.some(hasTrad)) continue; // 只处理繁简混排
-      // 两档：提到同名作品（折叠后《暗黑破壞神4》==《暗黑破坏神4》）就够；
-      // 否则必须足够像，避免把同一个人名下的两件事并到一起。
-      const { sim, sameWork } = tradMergeScore(aList, bList, brackets);
-      if (!sameWork && sim < 0.3) continue;
-      if (sameWork && sim < 0.1) continue;
-      const keep = (a.last_at ?? '') >= (b.last_at ?? '') ? a : b;
-      const drop = keep.id === a.id ? b : a;
-      exec('UPDATE items SET event_id = ? WHERE event_id = ?', keep.id, drop.id);
-      exec(
-        `UPDATE events SET last_at = CASE WHEN last_at IS NULL OR ? > last_at THEN ? ELSE last_at END,
-         first_at = CASE WHEN first_at IS NULL OR ? < first_at THEN ? ELSE first_at END WHERE id = ?`,
-        a.last_at, a.last_at, b.last_at, b.last_at, keep.id
-      );
-      exec('DELETE FROM events WHERE id = ?', drop.id);
-      dead.add(drop.id);
-      merged++;
-      log(`[繁简] 并入：${drop.title.slice(0, 24)} → ${keep.title.slice(0, 24)}`);
-      if (keep.id === a.id) break;
+  for (const [work, ids] of byWork) {
+    if (ids.size < 2) continue;
+    const list = [...ids].map((id) => byId.get(id)!).filter(Boolean);
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (dead.has(a.id)) continue;
+      const aList = textsOf(a);
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j];
+        if (dead.has(b.id)) continue;
+        const bList = textsOf(b);
+        // 纯简中 vs 纯简中交给主流程，这里只收繁简混排。
+        if (!aList.some(hasTrad) && !bList.some(hasTrad)) continue;
+        const { sim } = tradMergeScore(aList, bList, brackets);
+        if (sim < 0.08) continue;
+        const keep = (a.last_at ?? '') >= (b.last_at ?? '') ? a : b;
+        const drop = keep.id === a.id ? b : a;
+        exec('UPDATE items SET event_id = ? WHERE event_id = ?', keep.id, drop.id);
+        exec(
+          `UPDATE events SET last_at = CASE WHEN last_at IS NULL OR ? > last_at THEN ? ELSE last_at END,
+           first_at = CASE WHEN first_at IS NULL OR ? < first_at THEN ? ELSE first_at END WHERE id = ?`,
+          a.last_at, a.last_at, b.last_at, b.last_at, keep.id
+        );
+        exec('DELETE FROM events WHERE id = ?', drop.id);
+        dead.add(drop.id);
+        merged++;
+        log(`[繁简] 并入：${drop.title.slice(0, 24)} → ${keep.title.slice(0, 24)}（${work}）`);
+        if (keep.id === a.id) break;
+      }
     }
   }
   if (merged) log(`繁简合并 ${merged} 组`);
