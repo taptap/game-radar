@@ -11,7 +11,7 @@ import { fillTemplate } from '../src/adapters.ts';
 import { looksSame } from '../src/steam.ts';
 import { matchAnchors, titleMatches } from '../src/bili.ts';
 import { HYPE_SEG, hypeSegments, parseHypeRanks } from '../src/steam.ts';
-import { poolOf } from '../src/pools.ts';
+import { buildFreshPicks, poolOf } from '../src/pools.ts';
 import { isBlockedPublisher, isMajorPublisher } from '../src/config.ts';
 import { parseEvidence, stripLegacyFacts } from '../src/evidence.ts';
 
@@ -200,6 +200,42 @@ ok('新串才算', parseEvidence('外部事实：B站近 14 天 4 条相关视�
 ok('展示前剥掉旧串', stripLegacyFacts('外部事实：Steam 页面为《A》；状态：尚未发售（页面显示即将推出）｜B站站内搜索：头部 5 条视频合计 52.1 万播放')
   === '外部事实：Steam 页面为《A》；状态：尚未发售（页面显示即将推出）');
 ok('没有旧串不动原值', stripLegacyFacts('外部事实：B站近 14 天 3 条相关视频，播放中位数 2.1 万').includes('播放中位数'));
+
+console.log('\n[12] 创意新游（第四池）');
+{
+  const topic = (over) => ({
+    item_id: 1, radar: 'topic', total: 80, verdict: '每死一次时间前进十年', angle: null, against: null,
+    games: ['Erosion'], axes: [], title: '「每死一次时间前进 10 年」的救女 Roguelike《Erosion》明年 4 月 2 日上线',
+    url: 'https://example.com/e', summary: null, image: null, published_at: null, source_name: 'Automaton',
+    tier: 2, role: 'media', event_id: null, facts: null, rank: null, event_heat: null, event_sources: null,
+    scored_at: '', ...over,
+  });
+  const input = (steam) => ({ steamOf: () => steam, takenNames: new Set(), takenAppids: new Set() });
+
+  const hit = buildFreshPicks([topic({})], input({ appid: '123', comingSoon: true, releasedDays: null, publishers: ['Tiny Studio'] }));
+  ok('未发售的独立新游进池', hit.length === 1 && hit[0].stage === 'fresh');
+  ok('池内分用选题分', hit[0]?.stage_score === 80);
+  ok('写清进池由头', /尚未发售/.test(hit[0]?.pool_why || ''));
+
+  const unknown = buildFreshPicks([topic({})], input(null));
+  ok('库里查不到也收（刚曝光）', unknown.length === 1 && /刚曝光/.test(unknown[0].pool_why || ''));
+
+  ok('分数不够不收', buildFreshPicks([topic({ total: 74 })], input(null)).length === 0);
+  ok('两个游戏名不收（合集/对比）', buildFreshPicks([topic({ games: ['Erosion', 'Apomo District'] })], input(null)).length === 0);
+  ok('没有游戏名不收', buildFreshPicks([topic({ games: [] })], input(null)).length === 0);
+  ok('已发售不收', buildFreshPicks([topic({})], input({ appid: '1', comingSoon: false, releasedDays: 120, publishers: [] })).length === 0);
+  ok('大厂不收', buildFreshPicks([topic({})], input({ appid: '1', comingSoon: true, releasedDays: null, publishers: ['CAPCOM Co., Ltd.'] })).length === 0);
+  ok('被屏蔽发行商不收', buildFreshPicks([topic({})], input({ appid: '1', comingSoon: true, releasedDays: null, publishers: ['Tencent'] })).length === 0);
+  ok('老游戏新闻不收（没有新游信号词）', buildFreshPicks([topic({ title: '《Erosion》被起诉，玩家索赔 100 万' })], input(null)).length === 0);
+  ok('大 IP 不收', buildFreshPicks([topic({ games: ['侠盗猎车手6（GTA6）'] })], input(null)).length === 0);
+  ok('已进三池的不重复', buildFreshPicks([topic({})], { ...input(null), takenNames: new Set(['erosion']) }).length === 0);
+
+  const list = buildFreshPicks(
+    [topic({ item_id: 1, total: 81 }), topic({ item_id: 2, total: 77, games: ['Apomo District'], title: '《Apomo District》2027 年发售' })],
+    input(null)
+  );
+  ok('多款按选题分倒序', list.length === 2 && list[0].total === 81 && list[1].game_key === 'Apomo District');
+}
 
 console.log('\n[11] stripHtml');
 ok('去脚本', stripHtml('<script>evil()</script>正文') === '正文');

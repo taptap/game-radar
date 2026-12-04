@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { APP_ROOT } from './config.ts';
 
 import { board } from './pipeline.ts';
-import { buildPools } from './pools.ts';
+import { buildFreshPicks, buildPools } from './pools.ts';
+import type { FreshSteam } from './pools.ts';
 import type { HypeHit } from './steam.ts';
 import { rising } from './snapshots.ts';
 import { thresholdFor } from './score.ts';
@@ -75,6 +76,51 @@ function growthMap(): Map<number, number> {
   return map;
 }
 
+/**
+ * 创意新游：从选题雷达里捞「点子很炸但还在未发售」的独立新游。
+ * 名字来自模型抽取的 games[0]，Steam 状态与发行商来自本地 games 表——
+ * 导出阶段不联网、不调模型，库里没有这款就当作「刚曝光、还没有商店页」。
+ */
+function buildFreshFromTopics(taken: { names: Set<string>; appids: Set<string> }) {
+  const topics = board('topic', { days: 7, limit: 500, onlyPassing: false });
+  const names = new Set<string>();
+  for (const e of topics) for (const g of e.games ?? []) names.add(g.trim());
+
+  const steamMap = new Map<string, FreshSteam>();
+  if (names.size) {
+    const rows = q<{ name: string; name_cn: string | null; steam_appid: string | null; meta_json: string | null }>(
+      `SELECT name, name_cn, steam_appid, meta_json FROM games
+        WHERE steam_appid IS NOT NULL AND (name IN (${[...names].map(() => '?').join(',')})
+           OR name_cn IN (${[...names].map(() => '?').join(',')}))`,
+      ...names,
+      ...names
+    );
+    for (const r of rows) {
+      let meta: { releaseDate?: string | null; publishers?: string[] } = {};
+      try {
+        meta = JSON.parse(r.meta_json || '{}');
+      } catch {
+        meta = {};
+      }
+      const rel = meta.releaseDate ? Date.parse(meta.releaseDate) : NaN;
+      const releasedDays = Number.isFinite(rel) ? Math.floor((Date.now() - rel) / 86_400_000) : null;
+      const info: FreshSteam = {
+        appid: r.steam_appid,
+        comingSoon: Number.isFinite(rel) ? rel > Date.now() : false,
+        releasedDays: releasedDays != null && releasedDays >= 0 ? releasedDays : null,
+        publishers: Array.isArray(meta.publishers) ? meta.publishers : [],
+      };
+      for (const key of [r.name, r.name_cn]) if (key) steamMap.set(key.trim().toLowerCase(), info);
+    }
+  }
+
+  return buildFreshPicks(topics, {
+    steamOf: (name) => steamMap.get(name.trim().toLowerCase()) ?? null,
+    takenNames: taken.names,
+    takenAppids: taken.appids,
+  });
+}
+
 export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number> {
   mkdirSync(OUT, { recursive: true });
 
@@ -83,6 +129,11 @@ export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number
   // 涨速：7 天评价数增幅。没有足够快照时是空 Map，池 C 会降级用 B 站补位。
   const growth = growthMap();
   const watch = watchAppids();
+
+  // 创意新游：三池用掉的名字/appid 先攒起来，第四池不重复收录同一款。
+  const takenNames = new Set<string>();
+  const takenAppids = new Set<string>();
+  let fresh: ReturnType<typeof buildFreshPicks> = [];
 
   for (const days of [1, 3, 7, 14]) {
     for (const radar of ['topic', 'game'] as Radar[]) {
@@ -100,6 +151,11 @@ export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number
       if (radar === 'game') {
         // 重点游戏不再「一张榜按分数排」：分三池，每天各取固定名额（见 src/pools.ts）。
         const pools = buildPools(all, { growth, hype }, watch);
+        for (const e of pools.all) {
+          const k = (e.game_key || e.games?.[0] || '').trim();
+          if (k) takenNames.add(k);
+          if (e.appid) takenAppids.add(String(e.appid));
+        }
         const seen = new Set<number>();
         entries = [...pools.all, ...pools.watch]
           .filter((e) => (seen.has(e.item_id) ? false : (seen.add(e.item_id), true)))
@@ -140,7 +196,14 @@ export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number
         // 上面已经按 display_score 排好并限流，这里不再重排——重排会把限流结果打回去。
         entries.sort((a, b) => Number(b.display_score ?? 0) - Number(a.display_score ?? 0));
       }
-      write(`${radar}-${days}.json`, { radar, days, entries });
+      if (radar === 'game' && days === 14) {
+        fresh = buildFreshFromTopics({ names: takenNames, appids: takenAppids });
+        write('game-fresh.json', fresh);
+        counts.fresh = fresh.length;
+        write(`${radar}-${days}.json`, { radar, days, entries, fresh });
+      } else {
+        write(`${radar}-${days}.json`, { radar, days, entries });
+      }
       if (days === (radar === 'game' ? 14 : 3)) counts[radar] = entries.filter((e) => e.pass).length;
     }
   }

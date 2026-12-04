@@ -79,7 +79,12 @@ export const GAME_POOLS = {
   upcomingTop: Number(process.env.GAME_UPCOMING_TOP || 6),
   launchTop: Number(process.env.GAME_LAUNCH_TOP || 8),
   surgeTop: Number(process.env.GAME_SURGE_TOP || 6),
+  /** 创意新游：资讯雷达里刚冒头、还没进三池的独立新游。轻量池，不占前三池名额。 */
+  freshTop: Number(process.env.GAME_FRESH_TOP || 6),
 } as const;
+
+/** 创意新游的分数下限：选题分不到 75 的，多半只是条新闻，不是一款值得看的新游。 */
+export const FRESH_MIN_SCORE = Number(process.env.FRESH_MIN_SCORE || 75);
 
 /** 三池的全局硬过滤：这几类根本不进入判断。 */
 /** 大厂/大 IP 黑名单：这些不是「引进标的」，出现在重点游戏池里只会占名额。

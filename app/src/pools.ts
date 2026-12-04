@@ -16,11 +16,11 @@
  * 编辑扫一眼就知道今天有没有货，不用猜「为什么今天一条都没有」。
  */
 
-import { GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS, isAnnualFranchise, isBlockedPublisher, isMajorPublisher } from './config.ts';
+import { FRESH_MIN_SCORE, GAME_BLOCK_NAMES, GAME_HARD, GAME_POOLS, isAnnualFranchise, isBlockedPublisher, isMajorPublisher } from './config.ts';
 import { parseEvidence } from './evidence.ts';
 import type { BoardEntry } from './pipeline.ts';
 
-export type PoolStage = 'upcoming' | 'launch' | 'surge';
+export type PoolStage = 'upcoming' | 'launch' | 'surge' | 'fresh';
 
 export interface PooledEntry extends BoardEntry {
   /** 三池之一。 */
@@ -287,6 +287,100 @@ export interface Pools {
   /** 落选但有编辑部 watch 标记的，单独留着。 */
   watch: PooledEntry[];
   all: PooledEntry[];
+}
+
+/**
+ * 创意新游（第四池）：素材来自选题雷达，不是作品雷达。
+ *
+ * 为什么要它：选题榜里常出现「点子很炸、刚曝光」的未发售独立新游，
+ * 比如《Erosion》（每死一次时间前进十年）、《Apomo District》（怪物猎人混搭动森）。
+ * 它们在作品雷达里还没攒够证据——没有评价数、没上愿望单、B 站也没人拍——
+ * 三池的硬指标全都够不着，但对选品和 BD 来说，这恰恰是最早的一手信号。
+ *
+ * 所以这一池不按证据分算，只看三件事：选题分够高、能锁定唯一一款游戏、
+ * 这游戏还没发售且不是大厂货。已经在三池里的不重复出现。
+ */
+export interface FreshSteam {
+  appid: string | null;
+  /** Steam 页面明确写着「尚未发售」 */
+  comingSoon: boolean;
+  /** 已发售天数；有值就直接排除 */
+  releasedDays: number | null;
+  publishers: string[];
+}
+
+export interface FreshInput {
+  /** 名称 → Steam 现状；返回 null 表示库里没有这款（多半是刚曝光、还没有商店页）。 */
+  steamOf: (name: string) => FreshSteam | null;
+  /** 已经进三池的游戏（归一化名与 appid），避免同一款重复上榜。 */
+  takenNames: Set<string>;
+  takenAppids: Set<string>;
+}
+
+/**
+ * 「新游首曝」的信号词：这一池要的是「刚冒出来的新作品」，
+ * 不是某款已上市游戏又出了什么新闻（起诉、销量、外设传闻都不算）。
+ */
+const REVEAL_HINT = /(公开|公布|宣布|首曝|首度|首次|亮相|预告|新作|发表|定档|将于|发售|上线|试玩|Demo|抢先|演示|预告片)/i;
+
+/** 标题里的游戏名常常带注释，这里只放行「像一款作品」的短名。 */
+function usableGameName(raw: string | null | undefined): string | null {
+  const name = (raw ?? '').trim().replace(/^《|》$/g, '');
+  if (!name || name.length < 2 || name.length > 40) return null;
+  // 整句、列表、疑问句都不是作品名（选题阶段模型偶尔会把标题塞进 games）
+  if (/[，。；！？、]|…{2,}|\.{3,}/.test(name)) return null;
+  if (/\s{2,}/.test(name)) return null;
+  return name;
+}
+
+export function buildFreshPicks(topics: BoardEntry[], input: FreshInput, limit = GAME_POOLS.freshTop): PooledEntry[] {
+  const picked: PooledEntry[] = [];
+  const seenNames = new Set<string>();
+  const seenAppids = new Set<string>();
+
+  for (const e of topics) {
+    if (e.total < FRESH_MIN_SCORE) continue;
+    // 只收「新游露面」的稿子：老游戏的新增新闻（起诉、销量、掌机传闻）不是选品线索
+    if (!REVEAL_HINT.test(`${e.title} ${e.title_zh ?? ''}`)) continue;
+    // 必须是「明确单一游戏名」：两个以上名字说明这条讲的是对比/合集，不适合当选品线索。
+    const names = (e.games ?? []).map(usableGameName).filter((x): x is string => !!x);
+    if (names.length !== 1) continue;
+    const name = names[0];
+    const key = normName({ game_key: name } as BoardEntry);
+    if (!key || seenNames.has(key) || input.takenNames.has(key)) continue;
+    // 大 IP / 年货不进这一池：它们不缺曝光，也不会是我们能去谈的独立新游
+    if (isAnnualFranchise(name)) continue;
+    if (GAME_BLOCK_NAMES.some((x) => name.toLowerCase().includes(x.toLowerCase()))) continue;
+
+    const steam = input.steamOf(name);
+    if (steam?.releasedDays != null) continue; // 已经上线了，交给首发/黑马池
+    if (steam && !steam.comingSoon && steam.appid) {
+      // 有商店页但状态不是「尚未发售」，说明早就卖了，不要混进来
+      continue;
+    }
+    if (steam?.publishers?.length) {
+      if (isBlockedPublisher(steam.publishers)) continue;
+      // 大厂作品不占这个「早期苗子」的位置（《潜水员戴夫》那种仍会在三池里出现）
+      if (isMajorPublisher(steam.publishers)) continue;
+    }
+    const appidKey = steam?.appid ? String(steam.appid) : '';
+    if (appidKey && (seenAppids.has(appidKey) || input.takenAppids.has(appidKey))) continue;
+
+    seenNames.add(key);
+    if (appidKey) seenAppids.add(appidKey);
+
+    picked.push({
+      ...e,
+      stage: 'fresh',
+      stage_score: e.total,
+      game_key: name,
+      appid: steam?.appid ? Number(steam.appid) : null,
+      pool_why: steam?.comingSoon ? '尚未发售 · 刚曝光的点子' : '刚曝光 · 还没有 Steam 榜位',
+    });
+  }
+
+  picked.sort((a, b) => b.total - a.total || a.item_id - b.item_id);
+  return picked.slice(0, limit);
 }
 
 /** 分池 + 每池取固定名额。 */

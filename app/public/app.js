@@ -245,7 +245,7 @@ function stageClass(label) {
  *  没有 Steam 页的（国产自研、未上架）退回原文配图。
  *  两边都不用 capsule 封面——那是宣传物料，看不出游戏长什么样。 */
 const cardImage = (e) => e.shot || e.image || null;
-const nameOf = (e) => (e.games && e.games[0]) || e.title || '';
+const nameOf = (e) => e.game_key || (e.games && e.games[0]) || e.title || '';
 const poolScoreOf = (e) => Math.round(e.stage_score != null ? e.stage_score : e.total ?? 0);
 
 /** 小工具：给编辑器用的两行文本，粘到群里就能用 */
@@ -255,7 +255,9 @@ function copyTopicText(e) {
 function copyGameText(e) {
   const link = e.appid ? `https://store.steampowered.com/app/${e.appid}/` : e.url;
   const pool = POOL_LABEL[e.stage] || '未进池';
-  return `【${pool} ${poolScoreOf(e)}分】${nameOf(e)}\n事实：${cleanVerdict(e.verdict) || '—'}\n链接：${link}`;
+  // 创意新游没有证据分，卖点就是那条选题标题；verdict 为空时用它兜底更像一句人话
+  const fact = cleanVerdict(e.verdict) || (e.stage === 'fresh' ? e.title : '') || '—';
+  return `【${pool} ${poolScoreOf(e)}分】${nameOf(e)}\n事实：${fact}\n链接：${link}`;
 }
 
 /** 搜索：标题、摘要、游戏名、判语、发行商、事实，空格分词全部命中才算 */
@@ -590,6 +592,43 @@ function risingStrip(rows) {
   </section>`;
 }
 
+/**
+ * 创意新游卡片：这一池的条目来自选题雷达，没有封面、没有评价数，
+ * 它值钱的地方是「点子」——所以标题直接当卖点用，正文只留一句判语。
+ */
+function freshCard(e, rank) {
+  const name = nameOf(e);
+  const score = Math.round(e.total || 0);
+  const cover = e.image
+    ? `<div class="fr-cover"><img src="${esc(e.image)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('fr-ph');this.parentNode.textContent='${esc(String(name).slice(0, 6))}'" /></div>`
+    : `<div class="fr-cover fr-ph">${esc(String(name).slice(0, 6))}</div>`;
+  const pub = (e.publishers || [])[0];
+  const steam = e.appid ? `https://store.steampowered.com/app/${e.appid}/` : '';
+  const star = flagGet('star', `game:${e.item_id}`);
+  const hidden = flagGet('hide', `game:${e.item_id}`);
+  return `<article class="fr${star ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}" data-rank="${rank}">
+    ${cover}
+    <div class="fr-body">
+      <div class="fr-top">
+        <span class="fr-score">${score}</span>
+        <a class="fr-title" href="${esc(e.url || '#')}" target="_blank" rel="noopener">${esc(name)}</a>
+      </div>
+      <p class="fr-hook">${esc(cleanVerdict(e.verdict) || e.title || '')}</p>
+      <div class="fr-meta">
+        <span class="fr-why">${esc(e.pool_why || '刚曝光')}</span>
+        ${pub ? `<span class="fr-pub">${esc(pub)}</span>` : ''}
+        <span class="fr-src">${esc(e.source_name || '')}</span>
+        ${steam ? `<a class="fr-link" href="${esc(steam)}" target="_blank" rel="noopener">Steam 页面</a>` : ''}
+        <button class="copybtn fr-copy" data-copy-one="game" data-id="${e.item_id}" title="复制这款游戏">复制</button>
+      </div>
+    </div>
+    <div class="acts">
+      <button class="act star" data-act="star" data-id="${e.item_id}" title="标星，待跟进">${star ? '★' : '☆'}</button>
+      <button class="act hide" data-act="hide" data-id="${e.item_id}" title="忽略，本地隐藏">×</button>
+    </div>
+  </article>`;
+}
+
 function gameCard(e, ctx = {}) {
   const starred = flagGet('star', e.item_id);
   const hidden = flagGet('hide', e.item_id);
@@ -727,6 +766,16 @@ async function renderBoard(radar) {
   if (radar === 'game') {
     // 抽屉按 id 回取，先把这一屏的条目登记好（切池/换窗口都会重登）
     for (const e of list) GAME_ENTRIES.set(String(e.item_id), e);
+    // 第四池「创意新游」不走作品雷达，随 game-14.json 一起下发
+    const freshAll = Array.isArray(data.fresh) ? data.fresh : [];
+    for (const e of freshAll) GAME_ENTRIES.set(String(e.item_id), e);
+    const freshList = freshAll
+      .filter((e) => (state.all || e.pass !== false) && matchQuery(e, state.q))
+      .filter((e) => !state.hideMajor || !/大厂/.test(e.pool_why || ''))
+      .filter((e) => !state.wishOnly || /Steam 愿望单|热门即将推出/.test(e.facts || ''))
+      .filter((e) => !state.biliOnly || /播放中位数|条相关视频/.test(e.facts || ''))
+      .filter((e) => !state.starOnly || flagGet('star', `game:${e.item_id}`))
+      .filter((e) => !flagGet('hide', `game:${e.item_id}`));
     const byStage = { upcoming: [], launch: [], surge: [] };
     for (const e of list) if (e.stage && byStage[e.stage]) byStage[e.stage].push(e);
     const counts = {
@@ -735,12 +784,16 @@ async function renderBoard(radar) {
       launch: byStage.launch.length,
       surge: byStage.surge.length,
     };
+    counts.fresh = freshList.length;
+    counts.all += freshList.length;
     // 一屏只能看一个阶段时，胶囊比滚动条有用：点一下就知道今天哪一池有货。
     const pills = [
       ['all', '全部'],
       ['upcoming', '抢跑'],
       ['launch', '首发'],
       ['surge', '黑马'],
+      // 窄屏一行放不下五个长胶囊，这里用短标签；区块标题仍是「创意新游」
+      ...(counts.fresh ? [['fresh', '创意']] : []),
     ]
       .map(([k, t]) => `<button class="pill${state.pool === k ? ' on' : ''}" data-pool="${k}">${t} <span class="pn">${counts[k]}</span></button>`)
       .join('');
@@ -748,7 +801,8 @@ async function renderBoard(radar) {
     // 本地 /api/board 不带 stage（分池是导出时才算的），这时候按平铺网格渲染，
     // 否则本地开发页会显示「三个池子全是 0 款」这种假空缺。
     const unpooled = list.length > 0 && counts.all === 0;
-    const stages = unpooled ? [] : state.pool === 'all' ? Object.keys(poolHeads) : [state.pool];
+    const poolKeys = [...Object.keys(poolHeads), ...(counts.fresh ? ['fresh'] : [])];
+    const stages = unpooled ? [] : state.pool === 'all' ? poolKeys : [state.pool];
     // 胶囊靠左、时间选择靠右，同一行；网格与它们共用 wrap 的左右边界，
     // 所以这里不再包白色容器，卡片直接铺在 #F4F5F7 上。
     const gf = [
@@ -771,6 +825,11 @@ async function renderBoard(radar) {
         : '') +
       stages
         .map((stage) => {
+          if (stage === 'fresh') {
+            const head = `<div class="poolhead"><span class="ph-t">创意新游</span><span class="ph-c">${freshList.length} 款</span></div>`;
+            if (!freshList.length) return `${head}<div class="poolempty">今天还没有刚曝光的独立新游</div>`;
+            return head + `<div class="frlist">${freshList.map((e, i) => freshCard(e, i + 1)).join('')}</div>`;
+          }
           const rows = byStage[stage] || [];
           const h = poolHeads[stage];
           const headHtml = `<div class="poolhead"><span class="ph-t">${h.t}</span><span class="ph-c">${rows.length} 款</span></div>`;
