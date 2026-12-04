@@ -193,8 +193,29 @@ export function titleKey(title: string): string {
   return titleTokens(title).sort().join(' ');
 }
 
+// 繁简折叠：4Gamers 台湾这类繁中源和简中源写同一件事时，标题里的字全不一样，
+// bigram 一个都对不上（《暗黑破壞神4》vs《暗黑破坏神4》），聚簇就只能靠模型硬猜。
+// 这里只做「比对用」的折叠，展示文案不动。表只收标题里高频出现的差异字。
+const TRAD_MAP: Record<string, string> = (() => {
+  const pairs =
+    '這这 個个 們们 時时 間间 開开 發发 遊游 戲戏 電电 競竞 賽赛 戰战 鬥斗 龍龙 劍剑 島岛 傳传 說说 騎骑 獵猎 動动 復复 靈灵 師师 風风 權权 鋼钢 鐵铁 機机 潛潜 諜谍 壞坏 馬马 爾尔 萬万 億亿 價价 標标 橫横 網网 紅红 顯显 掛挂 導导 體体 會会 對对 將将 軍军 應应 該该 誰谁 麼么 樣样 處处 於于 還还 進进 過过 與与 為为 無无 數数 據据 擊击 殺杀 謀谋 創创 業业 娛娱 樂乐 視视 頻频 點点 讚赞 評评 論论 壇坛 區区 專专 欄栏 記记 報报 頁页 裝装 載载 軟软 盤盘 憶忆 資资 檔档 庫库 圖图 錄录 藝艺 術术 製制 稱称 讓让 認认 識识 變变 邊边 裡里 後后 買买 賣卖 訂订 閱阅 員员 註注 冊册 帳帐 號号 碼码 驗验 證证 關关 閉闭 啟启 執执 錯错 誤误 訊讯 隊队 貝贝 錢钱 賺赚 賠赔 虧亏 債债 稅税 額额 減减 漲涨 銷销 斷断 續续 繼继 統统 結结 絕绝 線线 編编 織织 綜综 獎奖 頒颁 禮礼 儀仪 圓圆 團团 戀恋 愛爱 夢梦 慶庆 賀贺 釋释 譯译 語语 話话 讀读 寫写 說说 聽听 聲声 響响 響响';
+  const map: Record<string, string> = {};
+  for (const pair of pairs.split(' ')) {
+    if (pair.length === 2 && pair[0] !== pair[1]) map[pair[0]] = pair[1];
+  }
+  return map;
+})();
+
+/** 繁中标题折成简中，只用于相似度比对（不影响展示）。 */
+export function foldTrad(text: string): string {
+  if (!text) return text;
+  let out = '';
+  for (const ch of text) out += TRAD_MAP[ch] ?? ch;
+  return out;
+}
+
 export function titleTokens(title: string): string[] {
-  const t = title
+  const t = foldTrad(title)
     .toLowerCase()
     .replace(/[\s\u3000]+/g, ' ')
     .replace(/[【】\[\]（）()《》<>「」""''·—\-\u2014…,，。.!！?？:：;；|/\\_+*#@&%$^~`]/g, ' ')

@@ -49,6 +49,37 @@ export function normGame(raw: string): string {
     .toLowerCase();
 }
 
+/**
+ * 超级 IP 归一化：同一个 IP 的英文全称、缩写、中文译名会被写成三种样子
+ * （`Grand Theft Auto VI` / `GTA6` / `侠盗猎车手6`），按原样计数等于各算一票，
+ * 前 15 名就被同一款游戏刷屏。这里把它们折叠到同一个键上，只影响限流计数。
+ */
+const SUPER_IP: Array<[RegExp, string]> = [
+  [/^(grandtheftauto|gta|侠盗猎车手)/, 'ip:gta'],
+  [/^(diablo|暗黑破坏神)/, 'ip:diablo'],
+  [/^(pokemon|宝可梦|寶可夢|精灵宝可梦)/, 'ip:pokemon'],
+  [/^(super mario|mario|马里奥|瑪利歐|超级马里奥)/, 'ip:mario'],
+  [/^(the legend of zelda|zelda|塞尔达|薩爾達)/, 'ip:zelda'],
+  [/^(resident evil|biohazard|生化危机|惡靈古堡)/, 'ip:residentevil'],
+  [/^(minecraft|我的世界|當個創世神)/, 'ip:minecraft'],
+  [/^(genshin|原神)/, 'ip:genshin'],
+  [/^(league of legends|lol|英雄联盟|英雄聯盟)/, 'ip:lol'],
+  [/^(call of duty|cod|使命召唤|使命召喚)/, 'ip:cod'],
+  [/^(final fantasy|ff\d*|最终幻想|最終幻想)/, 'ip:ff'],
+  [/^(musk|elonmusk|马斯克|馬斯克)/, 'ip:musk'],
+  [/^(trump|特朗普|川普)/, 'ip:trump'],
+  [/^(nintendo|任天堂)/, 'ip:nintendo'],
+  [/^(sony|索尼|playstation)/, 'ip:sony'],
+  [/^(tencent|腾讯|騰訊)/, 'ip:tencent'],
+];
+
+export function superIpKey(raw: string): string {
+  const n = normGame(raw);
+  if (!n) return '';
+  for (const [re, key] of SUPER_IP) if (re.test(n)) return key;
+  return '';
+}
+
 /** 整榜同游戏最多几条。 */
 export const MAX_ALL = 5;
 /** 前 N 名同游戏最多几条。 */
@@ -77,12 +108,13 @@ export function diversify<T extends { games?: string[]; game_key?: string | null
     // 一条内容可能带多个别名（`GTA 6` / `侠盗猎车手6` / `Grand Theft Auto VI`），
     // 而另一条只带其中一个。按「任意别名撞上限就算同一款」计数，
     // 中文名和英文名才不会各算一票——《GTA 6》和《侠盗猎车手6》就是这样漏过去的。
+    const rawNames = (e.games?.length ? e.games : [e.game_key || '']).map((n) => String(n ?? ''));
     const names = Array.from(
-      new Set(
-        (e.games?.length ? e.games : [e.game_key || ''])
-          .map((n) => normGame(String(n ?? '')))
-          .filter(Boolean)
-      )
+      new Set([
+        ...rawNames.map((n) => normGame(n)).filter(Boolean),
+        // 《GTA 6》《侠盗猎车手6》《Grand Theft Auto VI》折叠成同一个键。
+        ...rawNames.map((n) => superIpKey(n)).filter(Boolean),
+      ])
     );
     const maxOf = (m: Map<string, number>) => (names.length ? Math.max(...names.map((n) => m.get(n) ?? 0)) : 0);
     if (names.length && maxOf(all) >= MAX_ALL) continue;
