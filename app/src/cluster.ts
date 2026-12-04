@@ -107,8 +107,15 @@ export function mergeTradPairs(days = 7): number {
         const bList = textsOf(b);
         // 纯简中 vs 纯简中交给主流程，这里只收繁简混排。
         if (!aList.some(hasTrad) && !bList.some(hasTrad)) continue;
+        // 光「同名作品 + 有点像」会把不同的事并到一起（Asmongold 批评 vs PC 民间移植）。
+        // 再要求两条标题在「去掉作品名之后」还共享至少 2 个 token：
+        // 马斯克那对共享 马斯/斯克；芙莉莲那对共享 交响/音乐/乐会。
         const { sim } = tradMergeScore(aList, bList, brackets);
-        if (sim < 0.08) continue;
+        if (sim < 0.12) continue;
+        const residual = (t: string) => t.replace(/《[^》]*》/g, ' ');
+        const rb = new Set(bList.flatMap((y) => titleTokens(residual(y))));
+        const sharedMods = [...new Set(aList.flatMap((x) => titleTokens(residual(x))))].filter((t) => rb.has(t)).length;
+        if (sharedMods < 2) continue;
         const keep = (a.last_at ?? '') >= (b.last_at ?? '') ? a : b;
         const drop = keep.id === a.id ? b : a;
         exec('UPDATE items SET event_id = ? WHERE event_id = ?', keep.id, drop.id);
