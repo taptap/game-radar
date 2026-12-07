@@ -329,6 +329,14 @@ export interface FreshInput {
  * 不是某款已上市游戏又出了什么新闻（起诉、销量、外设传闻都不算）。
  */
 const REVEAL_HINT = /(公开|公布|宣布|首曝|首度|首次|亮相|预告|新作|发表|定档|将于|发售|上线|试玩|Demo|抢先|演示|预告片)/i;
+// 「创意新游」的负面词一票否决：出现这些词说明这条讲的是老游戏的服务终止、版本更新或纠纷，
+// 不是「刚露面的新点子」。宁可漏一个，也不要把停服公告、联动公告当成选品线索。
+const FRESH_VETO =
+  /(停服|关服|停运|下架|周年|联动|更新|补丁|DLC|赛季|道歉|网暴|起诉|裁员|删减|翻车|玩家崩溃)/i;
+// 没有 Steam「尚未发售」实锤时，标题/摘要必须命中新游信号词：
+// 否则纯手游、已发售老游戏（Steam 库查不到 = 我们以为它没上架）会被当成新游塞进来。
+const FRESH_POSITIVE =
+  /(新作|新游|首曝|定档|试玩|Demo|2026年发售|2027|2028|公布|公开|Roguelike|魂类|独立游戏)/i;
 
 /** 标题里的游戏名常常带注释，这里只放行「像一款作品」的短名。 */
 function usableGameName(raw: string | null | undefined): string | null {
@@ -349,6 +357,9 @@ export function buildFreshPicks(topics: BoardEntry[], input: FreshInput, limit =
     if (e.total < FRESH_MIN_SCORE) continue;
     // 只收「新游露面」的稿子：老游戏的新增新闻（起诉、销量、掌机传闻）不是选品线索
     if (!REVEAL_HINT.test(`${e.title} ${e.title_zh ?? ''}`)) continue;
+    // 负面词一票否决：停服/联动/补丁/道歉/删减这类都是「老游戏有动静」，不是新游
+    const rawText = `${e.title ?? ''} ${e.title_zh ?? ''} ${e.summary ?? ''}`;
+    if (FRESH_VETO.test(rawText)) continue;
     // 必须是「明确单一游戏名」：两个以上名字说明这条讲的是对比/合集，不适合当选品线索。
     const names = (e.games ?? []).map(usableGameName).filter((x): x is string => !!x);
     if (names.length !== 1) continue;
@@ -368,6 +379,9 @@ export function buildFreshPicks(topics: BoardEntry[], input: FreshInput, limit =
     const steam = input.steamOf(name);
     // 只有「确定卖过了」才排除；缺发售日的商店页留给这一池（正是我们要的早期信号）
     if (steam?.released) continue;
+    // 没有「Steam 明确尚未发售」这条实锤时，必须能从标题/摘要看出它是新游，
+    // 否则《哈利波特：魔法觉醒》这种停服/老游戏新闻（Steam 查不到）会被误当新游。
+    if (!steam?.comingSoon && !FRESH_POSITIVE.test(rawText)) continue;
     if (steam?.publishers?.length) {
       if (isBlockedPublisher(steam.publishers)) continue;
       // 大厂作品不占这个「早期苗子」的位置（《潜水员戴夫》那种仍会在三池里出现）
@@ -383,6 +397,9 @@ export function buildFreshPicks(topics: BoardEntry[], input: FreshInput, limit =
       ...e,
       stage: 'fresh',
       stage_score: e.total,
+      // 这一池大多没有 Steam appid（还没上架），封面全靠原资讯的配图，
+      // 所以显式把 image 带过去，不能指望下游自己从 topic 行里找。
+      image: e.image ?? null,
       game_key: name,
       appid: steam?.appid ? Number(steam.appid) : null,
       pool_why: steam?.comingSoon ? '尚未发售 · 刚曝光的点子' : '刚曝光 · 还没有 Steam 榜位',

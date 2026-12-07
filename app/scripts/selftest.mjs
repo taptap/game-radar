@@ -234,6 +234,15 @@ console.log('\n[12] 创意新游（第四池）');
   ok('繁体标题也挡得住（小島秀夫，4Gamers 台湾）', buildFreshPicks([topic({ title: '小島秀夫說恐怖新作《OD》會讓玩家嚇到失禁' })], input(S())).length === 0);
   ok('发行商是 Kojima Productions 时按大厂不收', buildFreshPicks([topic({})], input(S({ publishers: ['Kojima Productions'] }))).length === 0);
   ok('已进三池的不重复', buildFreshPicks([topic({})], { ...input(null), takenNames: new Set(['erosion']) }).length === 0);
+  // 负面词一票否决：停服/联动/补丁这类「老游戏有动静」不能当新游线索
+  ok('停服新闻不收（哈利波特的坑）', buildFreshPicks([topic({ games: ['哈利波特：魔法觉醒'], title: '《哈利波特：魔法觉醒》宣布停服，玩家集体怀念' })], input(null)).length === 0);
+  ok('联动公告不收', buildFreshPicks([topic({ title: '《Erosion》× 某番剧联动公布，新增可玩角色' })], input(null)).length === 0);
+  ok('补丁更新不收', buildFreshPicks([topic({ title: '《Erosion》1.2 补丁更新：新增章节与 BOSS' })], input(null)).length === 0);
+  ok('就算 Steam 说未发售，停服词也一票否决', buildFreshPicks([topic({ title: '《Erosion》宣布停服' })], input(S())).length === 0);
+  // 没有 comingSoon 实锤时，必须能从文字看出是新游
+  ok('库里查不到 + 只有预告片播放量 → 不收', buildFreshPicks([topic({ title: '《Erosion》预告片播放量破千万' })], input(null)).length === 0);
+  ok('库里查不到 + 首曝 → 收', buildFreshPicks([topic({ title: '《Erosion》首曝：每死一次时间前进十年' })], input(null)).length === 1);
+  ok('库里查不到 + 定档 2027 → 收', buildFreshPicks([topic({ title: '《Erosion》定档 2027 年 4 月' })], input(null)).length === 1);
 
   const list = buildFreshPicks(
     [topic({ item_id: 1, total: 81 }), topic({ item_id: 2, total: 77, games: ['Apomo District'], title: '《Apomo District》2027 年发售' })],

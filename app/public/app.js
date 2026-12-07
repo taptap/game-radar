@@ -244,7 +244,11 @@ function stageClass(label) {
 /** 卡片配图：Steam 商店页的截图就是实机画面，优先用；
  *  没有 Steam 页的（国产自研、未上架）退回原文配图。
  *  两边都不用 capsule 封面——那是宣传物料，看不出游戏长什么样。 */
-const cardImage = (e) => e.shot || e.image || null;
+// 封面优先级：实机截图 > 资讯配图 > Steam 头图。
+// 创意新游大多还没上架（没有实机图），RSS 来源也常常不带配图，
+// 这时只要有 appid 就补一张 Steam 头图，别让整张卡空着。
+const steamHeader = (e) => (e.appid ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${e.appid}/header.jpg` : null);
+const cardImage = (e) => e.shot || e.image || steamHeader(e) || null;
 const nameOf = (e) => e.game_key || (e.games && e.games[0]) || e.title || '';
 const poolScoreOf = (e) => Math.round(e.stage_score != null ? e.stage_score : e.total ?? 0);
 
@@ -421,10 +425,14 @@ const COPY_MAP = new Map();
  */
 function drawerHtml(e, rank) {
   const img = cardImage(e);
-  const name = (e.games && e.games[0]) || e.title || '';
-  const sum = cleanVerdict(e.verdict);
+  const isFresh = e.stage === 'fresh';
+  // 创意新游的作品名在 game_key 上（games[0] 有时是模型抽的别名）
+  const name = (isFresh && e.game_key) || (e.games && e.games[0]) || e.title || '';
+  // 创意新游没有 Steam/B 站事实，verdict 是「编辑部选题判断」、angle 是「可写角度」，
+  // 两者都不是外部事实，标题必须跟着换，否则看起来像把选题结论当成 Steam 数据。
+  const sum = isFresh ? String(e.summary || e.title || '') : cleanVerdict(e.verdict);
   const angle = String(e.angle || '').trim();
-  const facts = String(e.facts || '').trim();
+  const facts = isFresh ? '' : String(e.facts || '').trim();
   const score = e.stage_score != null ? `${Math.round(e.stage_score)} 分` : '';
   const rankTxt = rank != null ? `池内 #${rank}` : '';
   const chips = [
@@ -441,11 +449,20 @@ function drawerHtml(e, rank) {
   return {
     body:
       `<div class="dcover${img ? '' : ' nocover'}">` +
-      (img ? `<img src="${esc(img)}" alt="" onerror="this.parentNode.classList.add('nocover');this.remove()" />` : '') +
+      (img
+        ? `<img src="${esc(img)}" alt="" referrerpolicy="no-referrer"
+            data-fallback="${esc(e.image || '')}"
+            onerror="const f=this.dataset.fallback;if(f&&this.src!==f){this.src=f}else{this.parentNode.classList.add('nocover');this.remove()}" />`
+        : '') +
       `<span class="dph">${esc(name)}</span></div>` +
       `<div class="dhead"><h2>${esc(name)}</h2><div class="dmeta">${chips}</div></div>` +
-      (sum ? `<div class="dsec"><h4>事实摘要</h4><p>${esc(sum)}</p></div>` : '') +
-      (angle ? `<div class="dsec angle"><h4>待核查 / 缺失项</h4><p>${esc(angle)}</p></div>` : '') +
+      (sum
+        ? `<div class="dsec"><h4>${isFresh ? '游戏简介' : '事实摘要'}</h4><p>${esc(sum)}</p></div>`
+        : '') +
+      (isFresh && e.verdict
+        ? `<div class="dsec"><h4>编辑部选题判断</h4><p>${esc(cleanVerdict(e.verdict) || e.verdict)}</p></div>`
+        : '') +
+      (angle ? `<div class="dsec angle"><h4>${isFresh ? '可写角度' : '待核查 / 缺失项'}</h4><p>${esc(angle)}</p></div>` : '') +
       (factLines.length
         ? `<div class="dsec"><h4>原始外部数据</h4><div class="dfacts"><ul>${factLines
             .map((l) => `<li>${esc(l)}</li>`)
@@ -453,7 +470,9 @@ function drawerHtml(e, rank) {
         : '') +
       `<div class="dsec" style="padding-bottom:22px"></div>`,
     foot: [
-      e.url ? `<a class="dbtn primary" href="${esc(e.url)}" target="_blank" rel="noopener">打开原文</a>` : '',
+      e.url
+        ? `<a class="dbtn primary" href="${esc(e.url)}" target="_blank" rel="noopener">${isFresh ? '打开原资讯' : '打开原文'}</a>`
+        : '',
       e.appid
         ? `<a class="dbtn" href="https://store.steampowered.com/app/${esc(String(e.appid))}/" target="_blank" rel="noopener">Steam 商店页</a>`
         : '',
@@ -624,8 +643,11 @@ function gameCard(e, ctx = {}) {
   return `
   <article class="gc${ctx.fresh ? ' fresh' : ''}${starred ? ' starred' : ''}${hidden ? ' ishidden' : ''}" data-id="${e.item_id}"${ctx.rank != null ? ` data-rank="${ctx.rank}"` : ''}>
     <div class="gcover${img ? '' : ' nocover'}">
-      ${img ? `<img src="${esc(img)}" alt="" loading="lazy"
-          onerror="this.parentNode.classList.add('nocover');this.remove()" />` : ''}
+      ${img
+        ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer"
+          data-fallback="${esc(e.image || '')}"
+          onerror="const f=this.dataset.fallback;if(f&&this.src!==f){this.src=f}else{this.parentNode.classList.add('nocover');this.remove()}" />`
+        : ''}
       <span class="gph">${esc(name)}</span>
       ${!img ? '<span class="gnc">NO COVER</span>' : ''}
       ${badge ? `<span class="grank">${esc(badge)}</span>` : ''}
