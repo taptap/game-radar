@@ -21,6 +21,12 @@ export interface SteamFacts {
   priceYuan: number | null;
   /** 商店页里的实机截图（缩略图 600x338）。用来在看板上替代封面图。 */
   shots?: string[];
+  /**
+   * 商店页头图（`data.header_image`，460x215）。
+   * 新版 Steam CDN 的头图路径带 hash，`/steam/apps/<appid>/header.jpg` 会 404，
+   * 所以必须把 appdetails 里的这个地址存下来，别在前端拼。
+   */
+  headerImage?: string | null;
   /** 当前在线人数（Steam 官方接口，实时）。SteamDB 关了以后这是最省事的替代口径。 */
   players?: number | null;
   /** SteamSpy 估算的销量区间，如 "0 .. 20,000"。粗，但便宜且免 key。 */
@@ -165,7 +171,7 @@ async function searchRaw(term: string, lang: 'schinese' | 'english' = 'schinese'
 /** appDetails 比 SteamFacts 多带一个商店页显示名，用来给「按链接直查」的条目补 matched。 */
 type DetailsOut = Omit<SteamFacts, 'query' | 'matched' | 'appid' | 'fetchedAt'> & { storeName: string | null };
 
-async function appDetails(appid: string): Promise<DetailsOut> {
+export async function appDetails(appid: string): Promise<DetailsOut> {
   const out = {
     storeName: null as string | null,
     releaseDate: null as string | null,
@@ -173,6 +179,7 @@ async function appDetails(appid: string): Promise<DetailsOut> {
     reviews: null as number | null,
     priceYuan: null as number | null,
     shots: [] as string[],
+    headerImage: null as string | null,
     players: null as number | null,
     owners: null as string | null,
     positive: null as number | null,
@@ -198,6 +205,7 @@ async function appDetails(appid: string): Promise<DetailsOut> {
     // 商店页的截图就是实机画面，比 capsule 封面更能代表游戏本身。
     const shots = (d.screenshots as Array<{ path_thumbnail?: string }> | undefined) ?? [];
     out.shots = shots.map((x) => x.path_thumbnail).filter((x): x is string => !!x).slice(0, 3);
+    if (typeof d.header_image === 'string' && d.header_image.trim()) out.headerImage = d.header_image.trim();
     // 发行商：分池用它区分「大厂自发行」和「值得去谈的小厂作品」。原本就在同一个响应体里。
     const pubs = d.publishers;
     if (Array.isArray(pubs)) out.publishers = pubs.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 4);

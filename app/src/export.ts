@@ -5,7 +5,7 @@ import { APP_ROOT } from './config.ts';
 import { board } from './pipeline.ts';
 import { buildFreshPicks, buildPools } from './pools.ts';
 import type { FreshSteam } from './pools.ts';
-import type { HypeHit } from './steam.ts';
+import { appDetails, type HypeHit } from './steam.ts';
 import { rising } from './snapshots.ts';
 import { thresholdFor } from './score.ts';
 import { computeHeat } from './cluster.ts';
@@ -81,7 +81,7 @@ function growthMap(): Map<number, number> {
  * 名字来自模型抽取的 games[0]，Steam 状态与发行商来自本地 games 表——
  * 导出阶段不联网、不调模型，库里没有这款就当作「刚曝光、还没有商店页」。
  */
-function buildFreshFromTopics(taken: { names: Set<string>; appids: Set<string> }) {
+async function buildFreshFromTopics(taken: { names: Set<string>; appids: Set<string> }) {
   const topics = board('topic', { days: 7, limit: 500, onlyPassing: false });
   const names = new Set<string>();
   for (const e of topics) for (const g of e.games ?? []) names.add(g.trim());
@@ -115,14 +115,30 @@ function buildFreshFromTopics(taken: { names: Set<string>; appids: Set<string> }
     }
   }
 
-  return buildFreshPicks(topics, {
+  const picks = buildFreshPicks(topics, {
     steamOf: (name) => steamMap.get(name.trim().toLowerCase()) ?? null,
     takenNames: taken.names,
     takenAppids: taken.appids,
   });
+
+  // 创意新游大多还没上架，资讯源也常常不带配图，卡片就会空着一块。
+  // 对已经有 appid 的那几款补一次 appdetails（最多 6 个请求），
+  // 拿到商店页头图和实机截图当封面——新版 CDN 的头图路径带 hash，前端拼不出来。
+  for (const f of picks) {
+    if (f.image || !f.appid) continue;
+    try {
+      const d = await appDetails(String(f.appid));
+      if (!d) continue;
+      if (d.headerImage) f.image = d.headerImage;
+      if (d.shots?.length) f.shot = d.shots[0];
+    } catch {
+      /* 补图失败不影响入池 */
+    }
+  }
+  return picks;
 }
 
-export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number> {
+export async function exportStatic(hype?: Map<string, HypeHit>): Promise<Record<string, number>> {
   mkdirSync(OUT, { recursive: true });
 
   const counts: Record<string, number> = {};
@@ -197,7 +213,7 @@ export function exportStatic(hype?: Map<string, HypeHit>): Record<string, number
       // 选题分支不再重排：上面 diversify() 已经把「超额条目顺延到 16 位之后」，
       // 再按 display_score 排一次等于把顺延结果打回原位，限流就白做了。
       if (radar === 'game' && days === 14) {
-        fresh = buildFreshFromTopics({ names: takenNames, appids: takenAppids });
+        fresh = await buildFreshFromTopics({ names: takenNames, appids: takenAppids });
         write('game-fresh.json', fresh);
         counts.fresh = fresh.length;
         write(`${radar}-${days}.json`, { radar, days, entries, fresh });
