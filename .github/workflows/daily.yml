@@ -8,10 +8,10 @@ on:
   schedule:
     # GitHub 的 cron 是 UTC，而且排程严重不守时（实测延迟 4–7 小时，也见过提前 5 小时）。
     # 早间写 22:00 UTC = 北京 06:00，实际落在上班前后。
-    - cron: '0 22 * * *'
+    - cron: '23 21 * * *'
     # 午间写 05:00 UTC = 北京 13:00，留出排程延迟与 10–15 分钟运行时间，
     # 保证 14:00 上班第一眼就能看到一版更新的。
-    - cron: '0 5 * * *'
+    - cron: '17 4 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -41,8 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      # 午间那轮（cron 0 5 * * *）与手动选 light 时走轻量流程
-      LIGHT: ${{ (github.event_name == 'schedule' && github.event.schedule == '0 5 * * *') || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'light') }}
+      # 午间那轮（cron 17 4 * * *）与手动选 light 时走轻量流程
+      LIGHT: ${{ (github.event_name == 'schedule' && github.event.schedule == '17 4 * * *') || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'light') }}
     steps:
       - uses: actions/checkout@v4
 
