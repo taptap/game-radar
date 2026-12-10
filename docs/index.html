@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="site.webmanifest" />
     <meta name="theme-color" content="#F4F5F7" />
-    <link rel="stylesheet" href="style.css?v=1796883080854" />
+    <link rel="stylesheet" href="style.css?v=1796884640270" />
   </head>
   <body>
     <header class="hdr">
@@ -31,12 +31,22 @@
             <option value="7">近 7 天</option>
             <option value="14">近 14 天</option>
           </select>
-          <label class="tg" for="all" title="连没过门槛的也一起看"><input type="checkbox" id="all" />含未过门槛</label>
-          <label class="tg" for="starOnly" title="只看我标过星的"><input type="checkbox" id="starOnly" />仅看收藏 (<span id="starn">0</span>)</label>
-          <button class="tg" id="copyfav" type="button" title="把标星的条目汇总成 Markdown 复制到剪贴板">复制收藏</button>
-          <button class="tg" id="tabcfg" type="button" title="调整「重点游戏 / 选题 / 存档 / 信源」的先后顺序">Tab 顺序</button>
-          <button class="tg" id="dens" type="button" title="标准 / 紧凑：紧凑模式藏掉摘要，一屏多扫几条">紧凑</button>
-          <button class="tg" id="unhide" type="button" title="把本地隐藏过的条目全部放回来">恢复已隐藏</button>
+          <button class="tg" id="starOnly" type="button" aria-pressed="false" title="只看我标过星的（☆）">☆ 收藏 (<span id="starn">0</span>)</button>
+          <button class="tg pri" id="copyfav" type="button" hidden title="把标星的条目汇总成 Markdown 复制到剪贴板">复制</button>
+          <button class="tg" id="dens" type="button" title="标准 / 紧凑：紧凑模式藏掉摘要，一屏多扫几条">☰ 紧凑</button>
+          <button class="gear" id="gear" type="button" aria-haspopup="menu" aria-expanded="false" title="设置">⚙</button>
+          <div class="gmenu" id="gmenu" hidden role="menu">
+            <label class="gm-row" for="all">
+              <span>含未过门槛</span>
+              <span class="sw"><input type="checkbox" id="all" /><i></i></span>
+            </label>
+            <button class="gm-row" id="tabcfg" type="button" role="menuitem">
+              <span>Tab 顺序</span><span class="gm-note">调整先后</span>
+            </button>
+            <button class="gm-row" id="unhide" type="button" role="menuitem">
+              <span>恢复已隐藏</span><span class="gm-badge" id="hideN" hidden>0</span>
+            </button>
+          </div>
         </div>
       </div>
     </header>
@@ -55,6 +65,6 @@
       <div class="dfoot" id="dfoot"></div>
     </aside>
 
-    <script type="module" src="app.js?v=1796883080854"></script>
+    <script type="module" src="app.js?v=1796884640270"></script>
   </body>
 </html>

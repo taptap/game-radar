@@ -285,8 +285,12 @@ async function loadStats() {
     const when = s.generated_at
       ? new Date(s.generated_at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '';
-    // 让人一眼知道「这页什么时候会变」，而不是靠猜。
-    if (when) $('#statline').textContent = `每天 06:00 自动抓取与打分 · 本次数据 ${when}`;
+    // 让人一眼知道「这页什么时候会变」，而不是靠猜。长说明放 title，顶栏只留短文案。
+    const st = $('#statline');
+    if (when && st) {
+      st.textContent = `${when} 更新`;
+      st.title = `每天 06:00 与 17:00 自动抓取与打分（北京时间）；本次数据生成于 ${when}`;
+    }
   } catch {}
 }
 
@@ -352,17 +356,43 @@ const SORTS = [['score', '综合推荐'], ['new', '最新发布'], ['quirk', '�
 
 /** 收藏数量：把缓存里所有榜单扫一遍，去重后计数 */
 function starCount() {
-  const ids = new Set();
-  for (const v of state.cache.values()) {
-    for (const e of v.entries || []) if (flagGet('star', e.item_id)) ids.add(e.item_id);
+  // 以 localStorage 为准：收藏过的条目可能已经掉出当前时间窗，不该因此消失
+  const f = flagsAll();
+  let n = 0;
+  for (const k of Object.keys(f)) if (k.startsWith('star:')) n++;
+  return n;
+}
+/** 本地隐藏了多少条：菜单里的「恢复已隐藏」徽标与禁用态用 */
+function hideCount() {
+  const f = flagsAll();
+  let n = 0;
+  for (const k of Object.keys(f)) if (k.startsWith('hide:')) n++;
+  return n;
+}
+function updateHideBadge() {
+  const n = hideCount();
+  const badge = $('#hideN');
+  const btn = $('#unhide');
+  if (badge) { badge.textContent = String(n); badge.hidden = n === 0; }
+  if (btn) {
+    btn.disabled = n === 0;
+    btn.classList.toggle('off', n === 0);
+    btn.title = n ? `把本地隐藏过的 ${n} 条全部放回来` : '还没有隐藏过任何条目';
   }
-  return ids.size;
 }
 function refreshStarCount() {
-  const n = $('#starn');
-  if (n) n.textContent = String(starCount());
+  const n = starCount();
+  const sn = $('#starn');
+  if (sn) sn.textContent = String(n);
+  // 复制按钮只在真有收藏时出现，为 0 时完全不占位
   const t = $('#copyfav');
-  if (t) t.classList.toggle('has', starCount() > 0);
+  if (t) t.hidden = n === 0;
+  const so = $('#starOnly');
+  if (so) {
+    so.classList.toggle('on', state.starOnly);
+    so.setAttribute('aria-pressed', state.starOnly ? 'true' : 'false');
+  }
+  updateHideBadge();
 }
 
 /** 收藏清单：跨两个雷达汇总成 Markdown，开会直接粘 */
@@ -1262,12 +1292,16 @@ $('#all').addEventListener('change', (e) => {
   state.cache.clear();
   if (state.view === 'topic' || state.view === 'game') RENDER[state.view]();
 });
-$('#starOnly').addEventListener('change', (e) => {
-  state.starOnly = e.target.checked;
+// 收藏开关：点击切换「只看收藏」，激活时胶囊高亮
+$('#starOnly').addEventListener('click', () => {
+  state.starOnly = !state.starOnly;
+  refreshStarCount();
   RENDER[state.view]();
 });
 $('#unhide').addEventListener('click', () => {
   flagsClear('hide');
+  updateHideBadge();
+  setGear(false);
   RENDER[state.view]();
 });
 // 视图密度：紧凑模式藏掉摘要与次要标签，一屏多扫几条
@@ -1275,13 +1309,35 @@ $('#dens').addEventListener('click', (e) => {
   state.compact = !state.compact;
   document.body.classList.toggle('compact', state.compact);
   prefsSet({ compact: state.compact });
-  e.currentTarget.textContent = state.compact ? '标准' : '紧凑';
+  e.currentTarget.textContent = state.compact ? '☰ 标准' : '☰ 紧凑';
   RENDER[state.view]();
   refreshStarCount();
+});
+
+/** ⚙ 设置菜单：低频功能收进来，点空白 / Esc 关闭 */
+function setGear(open) {
+  const g = $('#gmenu');
+  const b = $('#gear');
+  if (!g || !b) return;
+  g.hidden = !open;
+  b.classList.toggle('on', open);
+  b.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+$('#gear').addEventListener('click', (e) => {
+  e.stopPropagation();
+  setGear($('#gmenu').hidden);
+});
+document.addEventListener('click', (e) => {
+  const g = $('#gmenu');
+  if (g && !g.hidden && !e.target.closest('#gmenu') && !e.target.closest('#gear')) setGear(false);
 });
 $('#copyfav').addEventListener('click', copyFavorites);
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#gmenu') && !$('#gmenu').hidden) {
+    setGear(false);
+    return;
+  }
   if (e.key === 'Escape' && $('#drawer').classList.contains('on')) {
     closeDrawer();
     return;
@@ -1310,6 +1366,7 @@ document.addEventListener('click', async (e) => {
     if (kind === 'star' || kind === 'hide') {
       const id = Number(act.dataset.id);
       flagToggle(kind, id);
+      if (kind === 'hide') updateHideBadge();
       Promise.resolve(RENDER[state.view]()).then(refreshStarCount);
       return;
     }
@@ -1361,7 +1418,8 @@ document.addEventListener('click', async (e) => {
     return;
   }
   // 「Tab 顺序」面板：↑↓ 挪位置，顺序存本机
-  if (e.target.closest('#tabcfg')) {
+  if (e.target.closest('#tabcfg') || e.target.closest('[data-taborder]')) {
+    setGear(false);
     openTabPanel();
     return;
   }
@@ -1406,7 +1464,8 @@ document.addEventListener('click', async (e) => {
 });
 
 // 启动时把上次的密度设回去（按钮文案跟着走）
-$('#dens').textContent = state.compact ? '标准' : '紧凑';
+$('#dens').textContent = state.compact ? '☰ 标准' : '☰ 紧凑';
+refreshStarCount();
 
 detectMode().then(() => {
   loadStats();
