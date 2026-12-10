@@ -874,7 +874,13 @@ async function renderBoard(radar) {
     ]
       .map(([k, t]) => `<button class="pill${state.pool === k ? ' on' : ''}" data-pool="${k}">${t} <span class="pn">${counts[k]}</span></button>`)
       .join('');
-    const noHit = list.length ? '' : `<div class="empty">没有匹配的作品。换个关键词，或把快捷筛选取消。</div>`;
+    const noHit = list.length
+      ? ''
+      : `<div class="empty">${
+          state.starOnly
+            ? '还没有收藏的作品。在卡片右上角点 ☆，这里就只列你标星的。'
+            : '没有匹配的作品。换个关键词，或把快捷筛选取消。'
+        }</div>`;
     // 本地 /api/board 不带 stage（分池是导出时才算的），这时候按平铺网格渲染，
     // 否则本地开发页会显示「三个池子全是 0 款」这种假空缺。
     const unpooled = list.length > 0 && counts.all === 0;
@@ -933,7 +939,13 @@ async function renderBoard(radar) {
     bodyHtml = shown
       .map((e, i) => card(e, e.pass !== false, i === 0, i ? shown[i - 1].source_name : null, radar))
       .join('');
-    if (!list.length) bodyHtml = `<div class="empty">没有匹配的条目。换个关键词，或把筛选清掉。</div>`;
+    if (!list.length) {
+      bodyHtml = `<div class="empty">${
+        state.starOnly
+          ? '还没有收藏的条目。在条目右上角点 ☆，这里就只列你标星的。'
+          : '没有匹配的条目。换个关键词，或把筛选清掉。'
+      }</div>`;
+    }
     const rest = list.length - shown.length;
     if (rest > 0) {
       bodyHtml += `<button class="expand" data-act="expand">展开剩余 ${rest} 条</button>`;
