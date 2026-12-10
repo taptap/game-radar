@@ -95,6 +95,7 @@ async function main() {
   let got = 0;
   let skipped = 0;
   const failed = [];
+  let note = '';
   for (const name of files) {
     const target = join(OUT, name);
     if (!FORCE && existsSync(target)) {
@@ -111,7 +112,7 @@ async function main() {
   }
 
   console.log(`  下载 ${got} 个，跳过已有 ${skipped} 个${failed.length ? `，失败 ${failed.length} 个` : ''}`);
-  if (failed.length) console.log(`  失败的：${failed.join('、')}`);
+  if (failed.length) console.log(`  失败的：${failed.join('、')}（manifest.json 缺是正常的，首次发布后才有）`);
   if (!existsSync(join(OUT, 'stats.json'))) {
     console.error('\n关键文件 stats.json 没拿到，看板会显示为空。');
     console.error('多半是 gh-pages 还没发布过：先跑一次 GitHub Actions（或 npm run publish）。');
