@@ -30,9 +30,21 @@ function relTime(iso) {
 
 const DEFAULT_DAYS = { topic: 3, game: 14 };
 const DAY_TEXT = { 1: '近 24 小时', 3: '近 3 天', 7: '近 7 天', 14: '近 14 天' };
+// Tab 的默认顺序：重点游戏在前，选题在后。顺序可以在「Tab 顺序」里改，记在本机。
+const DEFAULT_TABS = ['game', 'topic', 'archive', 'sources'];
+const TAB_LABEL = { topic: '选题', game: '重点游戏', archive: '存档', sources: '信源' };
+function sanitizeTabs(list) {
+  const seen = new Set();
+  const out = [];
+  for (const v of Array.isArray(list) ? list : []) {
+    if (TAB_LABEL[v] && !seen.has(v)) { seen.add(v); out.push(v); }
+  }
+  for (const v of DEFAULT_TABS) if (!seen.has(v)) out.push(v);
+  return out;
+}
 const state = {
-  view: 'topic', days: 3, all: false, cache: new Map(), static: false, mustknow: null,
-  // 重点游戏的池子筛选（all / upcoming / launch / surge）
+  view: 'game', days: 3, all: false, cache: new Map(), static: false, mustknow: null,
+  // 重点游戏的池子筛选（all / upcoming / launch / surge / fresh）
   pool: 'all',
   // 选题默认只放 15 条，展开才全量
   topicOpen: false,
@@ -40,12 +52,14 @@ const state = {
   starOnly: false,
   // 即时搜索（两个雷达各存一份，切 tab 不互相干扰）
   q: '',
-  // 选题排序：score 综合推荐 / new 最新发布 / quirk 乐子优先 / hot 全网大事
-  sort: 'score',
+  // 选题排序：new 最新发布（默认）/ score 综合推荐 / quirk 乐子优先 / hot 全网大事
+  sort: 'new',
   // 重点游戏快捷过滤
   hideMajor: false, wishOnly: false, biliOnly: false,
   // 视图密度：标准 / 紧凑
   compact: false,
+  // Tab 先后顺序（用户可改，存 localStorage）
+  tabOrder: DEFAULT_TABS.slice(),
 };
 // 这些偏好只是「这台机器的显示习惯」，丢了不影响数据
 const PREF_KEY = 'radar.prefs.v1';
@@ -55,9 +69,53 @@ function prefsSet(patch) {
 }
 { // 启动时把上次的偏好装回来
   const p = prefsAll();
+  // 默认排序从「综合推荐」改成「最新发布」：老机器上存着的旧默认值顺手迁一次
+  if (!localStorage.getItem('radar.sortv2')) {
+    if (p.sort === 'score') p.sort = 'new';
+    try { localStorage.setItem('radar.sortv2', '1'); } catch {}
+  }
   if (p.sort) state.sort = String(p.sort);
   state.compact = !!p.compact;
+  state.tabOrder = sanitizeTabs(p.tabs);
+  state.view = state.tabOrder[0];
   if (state.compact) document.body.classList.add('compact');
+}
+
+/** 按当前顺序重绘 Tab（顺序、高亮都从 state 来，避免两处真相） */
+function renderTabs() {
+  const nav = $('#tabs');
+  if (!nav) return;
+  nav.innerHTML = state.tabOrder
+    .map((v) => `<button data-view="${v}"${state.view === v ? ' class="on"' : ''}>${TAB_LABEL[v]}</button>`)
+    .join('');
+}
+
+/** 「Tab 顺序」面板：↑↓ 调整，存本机 */
+function openTabPanel() {
+  let m = $('#tabpanel');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'tabpanel';
+    m.className = 'copypanel tabpanel';
+    document.body.appendChild(m);
+  }
+  const last = state.tabOrder.length - 1;
+  m.innerHTML = `<div class="cp-box">
+    <div class="cp-head">调整先后顺序：默认「重点游戏」在最前。顺序只记在这台机器上。</div>
+    <div class="tp-list">${state.tabOrder.map((v, i) => `
+      <div class="tp-row" data-tabkey="${v}">
+        <span class="tp-name">${TAB_LABEL[v]}</span>
+        <span class="tp-btns">
+          <button class="dbtn tp-btn" type="button" data-tabmove="-1" ${i === 0 ? 'disabled' : ''} aria-label="上移">↑</button>
+          <button class="dbtn tp-btn" type="button" data-tabmove="1" ${i === last ? 'disabled' : ''} aria-label="下移">↓</button>
+        </span>
+      </div>`).join('')}</div>
+    <div class="cp-foot">
+      <button class="dbtn" type="button" data-tabreset>恢复默认</button>
+      <button class="dbtn primary" type="button" data-tabclose>完成</button>
+    </div>
+  </div>`;
+  m.classList.add('on');
 }
 
 /** 轻盈的「已复制」提示：固定底部居中，1.2 秒自动消失 */
@@ -1115,7 +1173,7 @@ async function renderSources() {
 const RENDER = { topic: () => renderBoard('topic'), game: () => renderBoard('game'), archive: renderArchive, sources: renderSources };
 
 function switchView(v) {
-  if (!RENDER[v]) v = 'topic';
+  if (!RENDER[v]) v = state.tabOrder[0];
   state.view = v;
   // 搜索词只属于当前榜单：切 tab 还留着上一条筛选，会让人以为内容变少了
   state.q = '';
@@ -1140,7 +1198,7 @@ function switchView(v) {
   Promise.resolve(RENDER[v]()).then(refreshStarCount);
 }
 
-window.addEventListener('hashchange', () => switchView(location.hash.slice(1) || 'topic'));
+window.addEventListener('hashchange', () => switchView(location.hash.slice(1) || state.tabOrder[0]));
 
 $('#tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-view]');
@@ -1302,6 +1360,36 @@ document.addEventListener('click', async (e) => {
     $('#copypanel')?.classList.remove('on');
     return;
   }
+  // 「Tab 顺序」面板：↑↓ 挪位置，顺序存本机
+  if (e.target.closest('#tabcfg')) {
+    openTabPanel();
+    return;
+  }
+  if (e.target.closest('[data-tabclose]') || e.target.id === 'tabpanel') {
+    $('#tabpanel')?.classList.remove('on');
+    return;
+  }
+  const tabMove = e.target.closest('[data-tabmove]');
+  if (tabMove) {
+    const key = tabMove.closest('[data-tabkey]')?.dataset.tabkey || '';
+    const i = state.tabOrder.indexOf(key);
+    const j = i + Number(tabMove.dataset.tabmove);
+    if (i >= 0 && j >= 0 && j < state.tabOrder.length) {
+      state.tabOrder.splice(i, 1);
+      state.tabOrder.splice(j, 0, key);
+      prefsSet({ tabs: state.tabOrder });
+      renderTabs();
+      openTabPanel();
+    }
+    return;
+  }
+  if (e.target.closest('[data-tabreset]')) {
+    state.tabOrder = DEFAULT_TABS.slice();
+    prefsSet({ tabs: state.tabOrder });
+    renderTabs();
+    openTabPanel();
+    return;
+  }
   if (e.target.closest('[data-act="unhide"]')) {
     flagsClear('hide');
     RENDER[state.view]();
@@ -1322,5 +1410,7 @@ $('#dens').textContent = state.compact ? '标准' : '紧凑';
 
 detectMode().then(() => {
   loadStats();
-  switchView(location.hash.slice(1) || 'topic');
+  state.view = location.hash.slice(1) || state.tabOrder[0];
+  renderTabs();
+  switchView(state.view);
 });

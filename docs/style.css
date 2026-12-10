@@ -1082,6 +1082,19 @@ body.compact .grid { gap: 14px; }
 .cp-ta:focus { outline: none; border-color: var(--accent); }
 .cp-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
 
+/* 「Tab 顺序」面板 */
+.tabpanel .cp-box { width: min(420px, 100%); }
+.tp-list { display: flex; flex-direction: column; gap: 8px; }
+.tp-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfd;
+}
+.tp-name { font-size: 14px; color: var(--ink); }
+.tp-btns { display: flex; gap: 6px; }
+.tp-btn { min-width: 34px; padding: 4px 0; line-height: 1.2; }
+.tp-btn[disabled] { opacity: .35; cursor: default; }
+.tabpanel .cp-foot { gap: 8px; }
+
 /* 复制按钮：常驻可见，做得比 ☆/× 更轻，不抢标题的注意力 */
 .copybtn {
   border: 1px solid var(--line);
