@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="site.webmanifest" />
     <meta name="theme-color" content="#F4F5F7" />
-    <link rel="stylesheet" href="style.css?v=1796884754154" />
+    <link rel="stylesheet" href="style.css?v=1796884925161" />
   </head>
   <body>
     <header class="hdr">
@@ -33,9 +33,12 @@
           </select>
           <button class="tg" id="starOnly" type="button" aria-pressed="false" title="只看我标过星的（☆）">☆ 收藏 (<span id="starn">0</span>)</button>
           <button class="tg pri" id="copyfav" type="button" hidden title="把标星的条目汇总成 Markdown 复制到剪贴板">复制</button>
-          <button class="tg" id="dens" type="button" title="标准 / 紧凑：紧凑模式藏掉摘要，一屏多扫几条">☰ 紧凑</button>
           <button class="gear" id="gear" type="button" aria-haspopup="menu" aria-expanded="false" title="设置">⚙</button>
           <div class="gmenu" id="gmenu" hidden role="menu">
+            <label class="gm-row" for="dens" title="紧凑模式藏掉摘要和次要标签，一屏多扫几条">
+              <span>紧凑视图</span>
+              <span class="sw"><input type="checkbox" id="dens" /><i></i></span>
+            </label>
             <label class="gm-row" for="all">
               <span>含未过门槛</span>
               <span class="sw"><input type="checkbox" id="all" /><i></i></span>
@@ -65,6 +68,6 @@
       <div class="dfoot" id="dfoot"></div>
     </aside>
 
-    <script type="module" src="app.js?v=1796884754154"></script>
+    <script type="module" src="app.js?v=1796884925161"></script>
   </body>
 </html>

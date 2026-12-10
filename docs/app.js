@@ -1316,12 +1316,11 @@ $('#unhide').addEventListener('click', () => {
   setGear(false);
   RENDER[state.view]();
 });
-// 视图密度：紧凑模式藏掉摘要与次要标签，一屏多扫几条
-$('#dens').addEventListener('click', (e) => {
-  state.compact = !state.compact;
+// 视图密度：紧凑模式藏掉摘要与次要标签，一屏多扫几条（开关在 ⚙ 菜单里）
+$('#dens').addEventListener('change', (e) => {
+  state.compact = e.target.checked;
   document.body.classList.toggle('compact', state.compact);
   prefsSet({ compact: state.compact });
-  e.currentTarget.textContent = state.compact ? '☰ 标准' : '☰ 紧凑';
   RENDER[state.view]();
   refreshStarCount();
 });
@@ -1476,7 +1475,7 @@ document.addEventListener('click', async (e) => {
 });
 
 // 启动时把上次的密度设回去（按钮文案跟着走）
-$('#dens').textContent = state.compact ? '☰ 标准' : '☰ 紧凑';
+$('#dens').checked = state.compact;
 refreshStarCount();
 
 detectMode().then(() => {
