@@ -32,7 +32,7 @@ const DEFAULT_DAYS = { topic: 3, game: 14 };
 const DAY_TEXT = { 1: '近 24 小时', 3: '近 3 天', 7: '近 7 天', 14: '近 14 天' };
 // Tab 的默认顺序：重点游戏在前，选题在后。顺序可以在「Tab 顺序」里改，记在本机。
 const DEFAULT_TABS = ['game', 'topic', 'archive', 'sources'];
-const TAB_LABEL = { topic: '选题', game: '重点游戏', archive: '存档', sources: '信源' };
+const TAB_LABEL = { topic: '重点新闻', game: '重点游戏', archive: '存档', sources: '信源' };
 function sanitizeTabs(list) {
   const seen = new Set();
   const out = [];
@@ -404,9 +404,9 @@ async function copyFavorites() {
   const ts = (tb?.entries || []).filter((e) => flagGet('star', e.item_id)).sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
   const gs = (gb?.entries || []).filter((e) => flagGet('star', e.item_id));
   if (!ts.length && !gs.length) { toast('还没有收藏，先点 ☆'); return; }
-  const md = [`# 选题雷达收藏 · ${new Date().toLocaleDateString('zh-CN')}`, ''];
+  const md = [`# 重点新闻收藏 · ${new Date().toLocaleDateString('zh-CN')}`, ''];
   if (ts.length) {
-    md.push(`## 选题 ${ts.length} 条`, '');
+    md.push(`## 重点新闻 ${ts.length} 条`, '');
     for (const e of ts) md.push(`- 【${e.total}分】${e.title}${e.angle ? `｜角度：${e.angle}` : ''}（${e.url}）`);
     md.push('');
   }
@@ -496,7 +496,7 @@ function card(e, passing, lead, prevSrc, radar, ctx = {}) {
       ${lead && e.angle && radar === 'topic' ? `<p class="a">${esc(e.angle)}</p>` : ''}
     </div>
     ${cover}
-    <button class="copybtn" data-copy-one="topic" data-id="${e.item_id}" title="复制这条选题：分数＋角度＋链接">复制</button>
+    <button class="copybtn" data-copy-one="topic" data-id="${e.item_id}" title="复制这条重点新闻：分数＋角度＋链接">复制</button>
   </article>`;
 }
 
@@ -627,7 +627,7 @@ function mustKnowStrip(rows) {
   <section class="mk${open ? '' : ' mk-collapsed'}" id="mk">
     <div class="mk-grid">
       <div class="mk-left">
-        <span class="mk-title">今日共识焦点</span>
+        <span class="mk-title">今日焦点</span>
         <span class="mk-meta">${top.length} 条</span>
         <button class="mk-toggle" type="button" id="mk-toggle" aria-expanded="${open}">
           <span class="mk-chev">${open ? '收起 ▴' : '展开 ▾'}</span>
@@ -1130,8 +1130,8 @@ async function renderArchive() {
       <div class="wbar">${chips}</div>
       <div class="wk">
         <section class="wk-col">
-          <div class="wk-head">选题复盘<span>${cur.counts.groups} 组 / ${cur.counts.topics} 条</span></div>
-          ${groups || '<div class="empty">这一周没有过线的选题</div>'}
+          <div class="wk-head">重点新闻复盘<span>${cur.counts.groups} 组 / ${cur.counts.topics} 条</span></div>
+          ${groups || '<div class="empty">这一周没有过线的重点新闻</div>'}
         </section>
         <aside class="wk-col wk-side">
           <div class="wk-head">重点游戏<span>${cur.counts.games} 款</span></div>
