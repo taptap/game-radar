@@ -35,7 +35,8 @@
           "reviews": "app.stat.review_count"
         }
       },
-      "note": "引进信号最强：全部是未上线新游。必须带 X-UA 指纹头（不是签名，写死即可），缺了返回 INVALID_XUA。榜单无发布时间，released_time 未上线恒为 0。每页 10 条，total 150。链接直连站内游戏页 /app/{app.id}（实测 200 且标题正确）。"
+      "note": "引进信号最强：全部是未上线新游。必须带 X-UA 指纹头（不是签名，写死即可），缺了返回 INVALID_XUA。榜单无发布时间，released_time 未上线恒为 0。每页 10 条，total 150。链接直连站内游戏页 /app/{app.id}（实测 200 且标题正确）。",
+      "clueOnly": true
     },
     {
       "id": "taptap-hot",
@@ -72,7 +73,8 @@
           "reviews": "app.stat.review_count"
         }
       },
-      "note": "安卓热门榜。站内数据比外部热榜丰富：stat 里还有 rating.score、review_count、feed_count、video_count、wish_count、album_count。榜单无时间戳，做「新进榜」只能两次快照 diff。"
+      "note": "安卓热门榜。站内数据比外部热榜丰富：stat 里还有 rating.score、review_count、feed_count、video_count、wish_count、album_count。榜单无时间戳，做「新进榜」只能两次快照 diff。",
+      "clueOnly": true
     },
     {
       "id": "taptap-pop",
@@ -109,7 +111,8 @@
           "reviews": "app.stat.review_count"
         }
       },
-      "note": "热玩榜＝近期在玩，比累计人气更贴近「现在火」。同一接口换 type_name 还能拿 24 个榜：new/sell/in_app_event_reserve/exclusive/action/strategy/idle/single/casual/sandbox_survival/management/unriddle/shooter/multiplayer/acgn/music/scenario/swordsman/otome/independent/roguelike。"
+      "note": "热玩榜＝近期在玩，比累计人气更贴近「现在火」。同一接口换 type_name 还能拿 24 个榜：new/sell/in_app_event_reserve/exclusive/action/strategy/idle/single/casual/sandbox_survival/management/unriddle/shooter/multiplayer/acgn/music/scenario/swordsman/otome/independent/roguelike。",
+      "clueOnly": true
     },
     {
       "id": "bilibili-ranking",
@@ -299,7 +302,7 @@
       },
       "note": "用 platform=pc 的 JSON 接口（platform=wise 那个没有 hotScore）。heat 取 hotScore（字符串 \"7903979\" 已被数字兜底转成 7903979，千万级）。item.url 是百度自家搜索跳转（rsv_dl=fyb_news），不是原文直链。desc 摘要质量高，很多时候能省一次正文抓取。"
     },
-{
+    {
       "id": "bilibili-game-popular",
       "name": "B站游戏分区热门",
       "role": "community",

@@ -389,7 +389,7 @@ export function buildWeeklyArchive(asOf = Date.now()): Week[] {
   const mondays: string[] = [];
   for (let m = last; m >= first && mondays.length < MAX_WEEKS; m = addDays(m, -7)) mondays.push(m);
 
-  const watch = watchAppids(join(APP_ROOT, 'slack-appids.txt'));
+  const watch = watchAppids(join(APP_ROOT, 'watch-appids.txt'));
 
   const weeks: Week[] = [];
   for (let i = 0; i < mondays.length; i += 1) {

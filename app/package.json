@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning src/cli.ts serve",
+    "start": "node scripts/pull-data.mjs --if-missing && node --disable-warning=ExperimentalWarning src/cli.ts serve",
     "run": "node --disable-warning=ExperimentalWarning src/cli.ts run",
     "collect": "node --disable-warning=ExperimentalWarning src/cli.ts collect",
     "cluster": "node --disable-warning=ExperimentalWarning src/cli.ts cluster",
@@ -31,6 +31,8 @@
     "secrets": "bash scripts/set-secrets.sh",
     "key": "bash scripts/set-key.sh",
     "calibrate": "node --disable-warning=ExperimentalWarning src/cli.ts calibrate",
-    "gateway": "node scripts/setup-env.mjs --key-only --push"
+    "gateway": "node scripts/setup-env.mjs --key-only --push",
+    "data:pull": "node scripts/pull-data.mjs",
+    "data:sync": "node scripts/pull-data.mjs --force"
   }
 }

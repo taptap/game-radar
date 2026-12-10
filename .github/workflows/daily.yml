@@ -101,7 +101,7 @@ jobs:
       - name: 补录编辑部圈过的作品
         if: env.LIGHT != 'true'
         working-directory: app
-        run: node --disable-warning=ExperimentalWarning src/cli.ts backfill --file=slack-appids.txt --namesfile=slack-games.txt
+        run: node --disable-warning=ExperimentalWarning src/cli.ts backfill --file=watch-appids.txt --namesfile=slack-games.txt
 
       # 定向重打：改过提示词之后，把历史上那几条老文案（判断句、旧 B 站口径）按 id 洗一遍。
       # 只跑这几条，不抓取、不预筛、不动别的分数；后续导出照常走。
@@ -159,6 +159,9 @@ jobs:
 
       - name: 导出静态数据
         working-directory: app
+        env:
+          # 前端「共创反馈 / 提信源」的链接要用仓库地址，不再写死个人 Pages
+          RADAR_REPO: ${{ github.repository }}
         run: node --disable-warning=ExperimentalWarning src/cli.ts export
 
       - name: 清理过期条目（控制库体积）
@@ -192,30 +195,31 @@ jobs:
           path: .cache-db/radar.db
           key: radar-db-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: 同步静态站到 docs/
+      # 站点与数据只发到 gh-pages，不再回写 main：
+      # main 只放代码，发布产物单独一条分支，协作者的 PR 就不会被 bot 每天两次的提交顶来顶去，
+      # 也不需要再靠 `git pull --rebase -X ours` 去猜「谁的数据才是对的」。
+      # gh-pages 是纯产物分支（每次从 app/public 重新生成），force push 是安全且幂等的。
+      - name: 发布静态站到 gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # docs/ 里还放着截图，所以只替换站点自身的文件
-          rm -rf docs/data
-          mkdir -p docs
-          cp -R app/public/. docs/
-
-      - name: 提交回仓库
-        run: |
-          git config user.name  "game-radar-bot"
-          git config user.email "game-radar-bot@users.noreply.github.com"
+          set -e
+          rm -rf .ghp && mkdir -p .ghp
+          cp -R app/public/. .ghp/
+          touch .ghp/.nojekyll
+          cd .ghp
+          git init -q
+          git checkout -q -b gh-pages
           git add -A
-          if git diff --cached --quiet; then
-            echo "没有变化，跳过提交"
-            exit 0
-          fi
-          git commit -m "日报 $(date -u '+%Y-%m-%d') UTC"
-          # 别人（或我手动）可能已经先推过一次，直接 push 会被顶掉。
-          # 重试三次：快进合并，冲突时以本轮导出的数据为准（-X ours）。
+          git -c user.name="game-radar-bot" \
+              -c user.email="game-radar-bot@users.noreply.github.com" \
+              commit -qm "站点 $(date -u '+%Y-%m-%d %H:%M') UTC"
           for i in 1 2 3; do
-            if git push; then echo "推送成功"; exit 0; fi
-            echo "推送被拒，第 $i 次重试：先快进合并远端"
-            git pull --rebase -X ours --autostash origin main || true
+            if git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages; then
+              echo "已发布到 gh-pages"; exit 0
+            fi
+            echo "第 $i 次发布失败，3 秒后重试"
             sleep 3
           done
-          echo "连续三次推送失败，本轮数据留在缓存库里，不阻塞下一轮"
+          echo "gh-pages 连续发布失败；数据已在缓存库里，下一轮会再发"
           exit 0

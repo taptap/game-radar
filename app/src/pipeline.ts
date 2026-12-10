@@ -7,6 +7,7 @@ import { PRESCREEN_CUTOFF, passesHotGate } from './prescreen.ts';
 import { factsLine, hypeRank, hypeSegments, lookupGame } from './steam.ts';
 import { biliHeatFor, biliLine } from './heat.ts';
 import type { Radar } from './types.ts';
+import { loadSourceFile } from './sources.ts';
 
 interface PendingItem {
   id: number;
@@ -637,5 +638,18 @@ function stageLabelOf(g?: { steam_appid: string | null; meta_json: string | null
  * TapTap 三榜加进来是因为：榜单条目只有游戏名 + 一句介绍，
  * 预筛按新闻标准打 45 分以下，结果是「抓到了但从不产出」。
  */
-const CLUE_ONLY_SOURCES = "'steam_discover','bili_discover','igf_finalists','wholesome_presents','dayofthedevs_games','taptap-reserve','taptap-hot','taptap-pop'";
+/**
+ * 「作品线索」类信源：商店页 / 榜单 / 策展名单。它们没有正文，只用来发现标的，
+ * 不能进重点新闻榜（写了也只是一句介绍）。
+ *
+ * 这类源现在由信源配置里的 `clueOnly: true` 声明（sources.d/*.json），
+ * 新增榜单源不用再改代码；steam_discover / bili_discover 是代码里写入的伪信源，
+ * 不在配置文件里，所以单独列一份。
+ */
+const PSEUDO_CLUE_SOURCES = ['steam_discover', 'bili_discover'];
+const CLUE_ONLY_SOURCES = [
+  ...new Set([...PSEUDO_CLUE_SOURCES, ...loadSourceFile().filter((s) => s.clueOnly).map((s) => s.id)]),
+]
+  .map((id) => `'${id}'`)
+  .join(',');
 

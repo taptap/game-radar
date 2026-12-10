@@ -1232,3 +1232,6 @@ body.compact .grid { gap: 14px; }
 }
 
 }
+
+a.gm-row { text-decoration: none; }
+a.gm-row[hidden] { display: none !important; }

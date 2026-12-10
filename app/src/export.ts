@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_ROOT } from './config.ts';
 
@@ -17,6 +17,14 @@ import { displayScore, diversify } from './rank.ts';
 import type { Radar } from './types.ts';
 
 const OUT = join(APP_ROOT, 'public', 'data');
+
+/**
+ * 仓库地址：前端「共创反馈 / 提信源」链接要用它，脚本里不再写死个人域名。
+ * CI 里由 workflow 传 RADAR_REPO，本地没传就留空（前端会自动隐藏入口）。
+ */
+function repoSlug(): string {
+  return process.env.RADAR_REPO || process.env.GITHUB_REPOSITORY || '';
+}
 
 function stampAssets(): void {
   const build = String(Date.now());
@@ -39,7 +47,7 @@ function write(name: string, data: unknown): void {
 /** 编辑部在 Slack 里圈过的作品（appid）。这些标的不该因为分数低就从看板上消失。 */
 function watchAppids(): Set<string> {
   try {
-    const p = join(APP_ROOT, 'slack-appids.txt');
+    const p = join(APP_ROOT, 'watch-appids.txt');
     return new Set(
       readFileSync(p, 'utf8')
         .split(/\n/)
@@ -288,9 +296,17 @@ export async function exportStatic(hype?: Map<string, HypeHit>): Promise<Record<
         new Date().toISOString()
       )[0]?.ts ?? null,
     generated_at: new Date().toISOString(),
+    repo: repoSlug() || null,
   };
   write('stats.json', stats);
+
   write('sources.json', allSources());
+
+  // 给「npm start 一键拉数据」用：列出本目录有哪些 JSON，客户端不用硬编码清单。
+  const files = readdirSync(OUT)
+    .filter((f) => f.endsWith('.json') && f !== 'manifest.json')
+    .sort();
+  write('manifest.json', { generated_at: stats.generated_at, repo: stats.repo, files });
 
   return counts;
 }

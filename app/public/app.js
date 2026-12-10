@@ -225,6 +225,17 @@ async function getStats() {
   return state.static ? api(DATA('stats')) : api('/api/stats');
 }
 
+/**
+ * ⚙ 菜单里的「共创反馈 / 提信源」：地址来自 stats.json 的 repo 字段
+ * （导出时由 RADAR_REPO / GITHUB_REPOSITORY 注入），代码里不写死任何个人仓库。
+ */
+function wireContrib(repo) {
+  const a = document.getElementById('gm-contrib');
+  if (!a || !repo) return;
+  a.href = `https://github.com/${repo}/issues/new/choose`;
+  a.hidden = false;
+}
+
 async function getBoard(radar, days, all) {
   if (state.static) {
     const d = await api(DATA(`${radar}-${days}`));
@@ -285,6 +296,7 @@ async function loadStats() {
     const when = s.generated_at
       ? new Date(s.generated_at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '';
+    wireContrib(s.repo);
     // 让人一眼知道「这页什么时候会变」，而不是靠猜。长说明放 title，顶栏只留短文案。
     const st = $('#statline');
     if (when && st) {

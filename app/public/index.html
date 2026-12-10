@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="site.webmanifest" />
     <meta name="theme-color" content="#F4F5F7" />
-    <link rel="stylesheet" href="style.css?v=1796887351459" />
+    <link rel="stylesheet" href="style.css?v=1796891246244" />
   </head>
   <body>
     <header class="hdr">
@@ -49,6 +49,10 @@
             <button class="gm-row" id="unhide" type="button" role="menuitem">
               <span>恢复已隐藏</span><span class="gm-badge" id="hideN" hidden>0</span>
             </button>
+            <!-- 不逛 GitHub 的编辑/BD 也能一键提需求；仓库地址由 stats.json 的 repo 字段下发 -->
+            <a class="gm-row" id="gm-contrib" hidden target="_blank" rel="noopener" role="menuitem">
+              <span>共创反馈 / 提信源</span><span class="gm-note">↗</span>
+            </a>
           </div>
         </div>
       </div>
@@ -68,6 +72,6 @@
       <div class="dfoot" id="dfoot"></div>
     </aside>
 
-    <script type="module" src="app.js?v=1796887351459"></script>
+    <script type="module" src="app.js?v=1796891246244"></script>
   </body>
 </html>

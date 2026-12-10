@@ -5,6 +5,9 @@
 1. **今天有什么值得做的选题？**（不限于游戏，包括游民星空、3DM、小黑盒会采的那类外围内容）
 2. **有什么值得关注的游戏？**（服务引进发行业务）
 
+> **公司内部共创项目**，仅限公司内部使用与二次开发。写它的初衷是给编辑省时间，
+> 现在开放给编辑、BD、视频编导、运营一起维护：口径在提示词和 JSON 里，不在代码里。
+
 灵感来自卡兹克的 [AIHOT](https://github.com/KKKKhazix/AIHOT)，方法论照抄，但把它从「全行业热点站」改成了「编辑的选品工具」。
 
 ![选题雷达](docs/screens/topic-mock.png)
@@ -41,8 +44,11 @@ AIHOT 的核心机制我全部保留了：
 ```bash
 cd app
 
+# 0. 只想看看板、不跑抓取？这一步什么都不用配，直接跳到第 4 步。
+#    npm start 发现本地没有数据时会自动从线上把最新一份拉下来。
+
 # 1. 填模型 key（DeepSeek / 千问 / 智谱都行，OpenAI 兼容即可）
-cp .env.example .env
+cp env.sample .env
 #    然后编辑 .env，把 LLM_API_KEY 换成你自己的
 
 # 2. 自检（不联网、不花 token）
@@ -107,7 +113,7 @@ events
 | 引进选品的标准、什么算好苗子 | `app/src/prompts/radar-game.md` |
 | 入选分数线 | `app/src/config.ts` 的 `THRESHOLDS` |
 | 五轴的权重 | `app/src/prompts/*.md` 的公式 **和** `app/src/score.ts` 的 `WEIGHTS`（两处要一致） |
-| 加信源 / 修抓取 | `app/sources.json`，格式见 `app/docs/sources.md` |
+| 加信源 / 修抓取 | `app/sources.d/*.json`，格式见 `app/docs/sources.md` |
 
 打分标准写成了中文 markdown，直接改文字就行。改完重跑 `npm run score` 立刻生效。
 
@@ -149,7 +155,10 @@ cd app && npm run run && npm start     # 127.0.0.1:7317
 ```
 
 **GitHub Actions**（本机不常开时用这个）：
-仓库 `.github/workflows/daily.yml` 每天 08:00（北京时间）自动跑一遍完整流程，把数据库和导出的静态数据**提交回仓库**，`docs/` 就是可以直接托管的静态站。手动跑一次：`gh workflow run daily.yml`。
+仓库 `.github/workflows/daily.yml` 每天两次（北京时间 06:00 全量、12:00 轻量）自动跑一遍完整流程。
+**代码只在 `main`，站点和数据只发到 `gh-pages`**：抓取结果导出后由 Actions 推到 `gh-pages` 分支，
+GitHub Pages 从那里发布。这样机器人不会再往 `main` 上提交，协作者的 PR 也不会被每天两次的 bot 提交顶来顶去。
+手动跑一次：`gh workflow run daily.yml`。
 
 > ⚠️ **本地和云端共用同一个 `app/data/radar.db`**，所以 pull 之后必须先清掉 `-wal` / `-shm`，否则「新库 + 旧 WAL」会让 SQLite 报 `database disk image is malformed`（我踩过一次）。用 `npm run sync` 代替裸 `git pull`。
 
@@ -380,3 +389,18 @@ npm run calibrate                            # 输出 AUC 最高的 3 组权重
 ```
 
 它只回答「按你给的标准，权重怎么配最自洽」；标准本身（什么该进）仍然是你定的。
+
+---
+
+## 怎么参与
+
+按门槛从低到高，三条路都算贡献：
+
+| 你会什么 | 做什么 | 改哪里 |
+|---|---|---|
+| 只用看板 | 提需求：想加的站、分不对的条目、排版问题 | 看板右上角 ⚙ → 共创反馈 / 提信源，或仓库 Issues |
+| 会一点 git | 加/停信源、调大厂名单、调年货正则 | `app/config/*.json`、`app/sources.d/*.json` |
+| 懂一点代码 | 改打分口径、加采集适配器、动前端 | `app/src/prompts/*.md`、`app/src/*.ts`、`app/public/*` |
+
+改完提 PR，CI 会自动跑离线自检（`npm test` + 信源配置一致性），绿了再合。
+口径类改动（权重、门槛、池子规则）请在 PR 描述里写清「为什么」——这类改动影响所有使用者的判断。

@@ -44,11 +44,14 @@ npm run run -- --limit=30   # 小样本试抓
 
 ```bash
 cd app
-node scripts/selftest.mjs     # 必须先全绿（基线 93 通过 / 0 失败）
-npm run dev                   # 本地看页面（:7317）
+npm test        # 离线自检，不联网不花钱（基线 93 通过 / 0 失败）
+npm start       # 本地看页面（:7318）；本地没数据时会自动从线上拉一份最新的
 ```
 
-前端只改 `app/public/`；抓取在 `app/src/{sources,collector,adapters,parsers}.ts`；打分在 `score.ts`，分池在 `pools.ts`，聚簇在 `cluster.ts`。
+零依赖，不用 `npm install`，也不用配 key 就能先看页面。
+
+前端只改 `app/public/`；抓取在 `app/src/{sources,collector,adapters,parsers}.ts`；打分在 `score.ts`，分池在 `pools.ts`，聚簇在 `cluster.ts`；
+名单类口径（大厂黑名单、年货正则、创意新游否决名单）在 `app/config/*.json`，改 JSON 不用碰代码。
 
 ## 分工与边界
 
@@ -75,13 +78,13 @@ PR 里附「改了哪根轴 / 哪 10–20 条 / 新旧分数差 / 你为什么�
 ## 不要做的事
 
 - **不要把 key 提交进仓库**：`.env` 已在 `.gitignore` 里。每人本地跑 `npm run gateway` 填自己的，云端用 GitHub Secrets。
-- **不要手改 `docs/`**：那是 Actions 生成的产物，改 `app/public/` 和 `app/src/` 才对。
+- **不要手改 `docs/`**：站点与数据现在只发布到 `gh-pages` 分支（Actions 生成），仓库里的 `docs/` 只留截图与归档文档。
 - **不要提交 `app/data/radar.db`**：状态靠 Actions 缓存传递，库进仓库会让 `.git` 每天涨 15–20MB。
 - **不要把抓来的正文成段复制到 Issue 里**：贴链接和标题就够。
 
 ## 每天它在干什么
 
-GitHub Actions 每天两轮（北京时间 05:23 全量、12:17 增量），产出直接发布到 Pages。手动跑：
+GitHub Actions 每天两轮（北京时间 05:23 全量、12:17 增量），产出由 Actions 推到 `gh-pages`，Pages 从那条分支发布——机器人不再往 `main` 提交，所以你的 PR 不会被它顶掉。手动跑：
 
 ```bash
 gh workflow run daily.yml -f mode=light    # 增量，约 11 分钟

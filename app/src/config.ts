@@ -7,6 +7,26 @@ export const DATA_DIR = process.env.RADAR_DATA_DIR || join(APP_ROOT, 'data');
 export const DB_PATH = join(DATA_DIR, 'radar.db');
 export const SOURCES_PATH = process.env.RADAR_SOURCES || join(APP_ROOT, 'sources.json');
 
+/**
+ * 口径名单放在 app/config/*.json 里，非研发同学直接改 JSON 就能调，
+ * 不用碰代码；同名环境变量仍然优先（临时试验用）。
+ */
+const CONFIG_DIR = join(APP_ROOT, 'config');
+function readConfigList(file: string, fallback: string[] = []): string[] {
+  try {
+    const raw = JSON.parse(readFileSync(join(CONFIG_DIR, file), 'utf8'));
+    const list = Array.isArray(raw) ? raw : raw?.values;
+    if (!Array.isArray(list)) return fallback;
+    return list.map((x) => String(x).trim()).filter(Boolean);
+  } catch {
+    return fallback;
+  }
+}
+function splitEnv(v: string | undefined): string[] | null {
+  if (!v) return null;
+  return v.split(',').map((x) => x.trim()).filter(Boolean);
+}
+
 /** 极简 .env 读取（不引依赖）。已存在的进程环境变量优先。 */
 function loadDotEnv(): void {
   const p = join(APP_ROOT, '.env');
@@ -100,31 +120,17 @@ export const FRESH_MIN_SCORE = Number(process.env.FRESH_MIN_SCORE || 75);
  * 注意：这不是「屏蔽大厂」。大厂做出的新东西（新 IP、新玩法）照样该进池；
  * 我们只拦「年度序号 + 体育/竞速/舞蹈授权」这一种形态。名单随时可增删。
  */
-export const ANNUAL_FRANCHISE_PATTERNS: RegExp[] = [
-  /football manager|足球经理/i,
-  /ea sports fc|\bfifa\b/i,
-  /\bnba\s*2k/i,
-  /\bwwe\s*2k/i,
-  /\bmadden nfl/i,
-  /\bmlb the show/i,
-  /\bnhl\s*2\d/i,
-  /\bf1\s*2\d/i,
-  /just dance|舞力全开/i,
-  /pro cycling manager/i,
-];
+export const ANNUAL_FRANCHISE_PATTERNS: RegExp[] = readConfigList('annual-franchise.json').map(
+  (src) => new RegExp(src, 'i')
+);
 
 export function isAnnualFranchise(text: string): boolean {
   return ANNUAL_FRANCHISE_PATTERNS.some((re) => re.test(text));
 }
 
-export const GAME_BLOCK_NAMES = String(
-  process.env.GAME_BLOCK_NAMES ||
-    // 中英双语都列：模型抽游戏名时经常给英文原名（Grand Theft Auto VI），只写中文会漏。
-    'GTA,grand theft auto,侠盗猎车手,上古卷轴,elder scrolls,恋与深空,王者荣耀,原神,genshin,崩坏,honkai,三角洲行动,使命召唤,call of duty,战地,刺客信条,生化危机,resident evil,最终幻想,final fantasy,塞尔达,zelda,马力欧,mario,宝可梦,pokemon,星之卡比,kirby,勇者斗恶龙,dragon quest,光环,极限竞速,命运,destiny,elden ring,艾尔登法环,diablo,暗黑破坏神,minecraft,我的世界,splatoon,斯普拉遁,死亡搁浅,death stranding,潜龙谍影,metal gear'
-)
-  .split(',')
-  .map((x) => x.trim())
-  .filter(Boolean);
+export const GAME_BLOCK_NAMES = (
+  splitEnv(process.env.GAME_BLOCK_NAMES) ?? readConfigList('block-names.json')
+).filter(Boolean);
 
 /**
  * 发行商分档。为什么不按「大厂/小厂」一刀切：像《潜水员戴夫》是 Nexon 旗下、但正是
@@ -138,60 +144,17 @@ export const GAME_BLOCK_NAMES = String(
  * 靠 publishers 拦不住，所以在这一池里按人名兜一层。
  * 只影响「创意新游」——选题雷达与三池都不看这份名单。
  */
-export const FRESH_BLOCK_CREATORS = String(
-  process.env.FRESH_BLOCK_CREATORS ||
-    '小岛秀夫,hideo kojima,宫崎英高,hidetaka miyazaki,横尾太郎,yoko taro,樱井政博,masahiro sakurai,三上真司,shinji mikami,神谷英树,hideki kamiya,陈星汉,jenova chen'
-)
-  .split(',')
-  .map((x) => x.trim())
-  .filter(Boolean);
+export const FRESH_BLOCK_CREATORS = (
+  splitEnv(process.env.FRESH_BLOCK_CREATORS) ?? readConfigList('fresh-block-creators.json')
+).filter(Boolean);
 
-export const GAME_BLOCK_PUBLISHERS = String(
-  process.env.GAME_BLOCK_PUBLISHERS || 'Tencent,NetEase,HoYoverse,miHoYo'
-)
-  .split(',')
-  .map((x) => x.trim())
-  .filter(Boolean);
+export const GAME_BLOCK_PUBLISHERS = (
+  splitEnv(process.env.GAME_BLOCK_PUBLISHERS) ?? readConfigList('block-publishers.json')
+).filter(Boolean);
 
-export const GAME_MAJOR_PUBLISHERS = String(
-  process.env.GAME_MAJOR_PUBLISHERS ||
-    [
-      'SEGA',
-      'CAPCOM',
-      'Square Enix',
-      'Bandai Namco',
-      'Konami',
-      'Electronic Arts',
-      'Ubisoft',
-      'Activision',
-      'Blizzard',
-      'Bethesda',
-      'Rockstar',
-      '2K',
-      'Warner Bros',
-      'PlayStation',
-      'Sony Interactive',
-      'Xbox Game Studios',
-      'Microsoft',
-      'Nintendo',
-      'Level-5',
-      'FromSoftware',
-      'Nexon',
-      // 2026-12 补：Metro 2039（Deep Silver）、Soulframe（Digital Extremes，
-      // 腾讯全资但自研自发）这类欧美中大型发行商，按「大厂」降权而不是拉黑。
-      'Deep Silver',
-      'Plaion',
-      'Embracer',
-      'Prime Matter',
-      'Digital Extremes',
-      // 2026-12 补：Kojima Productions 自研自发（《OD》《死亡搁浅》），
-      // 与第一方同级——这类「大牌制作人的新项目」不该占用创意新游的名额。
-      'Kojima Productions',
-    ].join(',')
-)
-  .split(',')
-  .map((x) => x.trim())
-  .filter(Boolean);
+export const GAME_MAJOR_PUBLISHERS = (
+  splitEnv(process.env.GAME_MAJOR_PUBLISHERS) ?? readConfigList('major-publishers.json')
+).filter(Boolean);
 
 /**
  * 只留字母数字，用来抹平写法差异：「CAPCOM Co., Ltd.」→`capcomcoltd`、

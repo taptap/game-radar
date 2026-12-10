@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-04T04:44:35.285Z",
+  "updatedAt": "2026-12-10T08:22:59.390Z",
   "note": "信源配置。改这里不用改代码。tier 3=一手官方，2=准一手，1=二手聚合。格式说明见 docs/sources.md",
   "sources": [
     {
@@ -38,7 +38,8 @@
           "reviews": "app.stat.review_count"
         }
       },
-      "note": "安卓热门榜。站内数据比外部热榜丰富：stat 里还有 rating.score、review_count、feed_count、video_count、wish_count、album_count。榜单无时间戳，做「新进榜」只能两次快照 diff。"
+      "note": "安卓热门榜。站内数据比外部热榜丰富：stat 里还有 rating.score、review_count、feed_count、video_count、wish_count、album_count。榜单无时间戳，做「新进榜」只能两次快照 diff。",
+      "clueOnly": true
     },
     {
       "id": "taptap-pop",
@@ -75,7 +76,8 @@
           "reviews": "app.stat.review_count"
         }
       },
-      "note": "热玩榜＝近期在玩，比累计人气更贴近「现在火」。同一接口换 type_name 还能拿 24 个榜：new/sell/in_app_event_reserve/exclusive/action/strategy/idle/single/casual/sandbox_survival/management/unriddle/shooter/multiplayer/acgn/music/scenario/swordsman/otome/independent/roguelike。"
+      "note": "热玩榜＝近期在玩，比累计人气更贴近「现在火」。同一接口换 type_name 还能拿 24 个榜：new/sell/in_app_event_reserve/exclusive/action/strategy/idle/single/casual/sandbox_survival/management/unriddle/shooter/multiplayer/acgn/music/scenario/swordsman/otome/independent/roguelike。",
+      "clueOnly": true
     },
     {
       "id": "taptap-reserve",
@@ -112,7 +114,8 @@
           "reviews": "app.stat.review_count"
         }
       },
-      "note": "引进信号最强：全部是未上线新游。必须带 X-UA 指纹头（不是签名，写死即可），缺了返回 INVALID_XUA。榜单无发布时间，released_time 未上线恒为 0。每页 10 条，total 150。链接直连站内游戏页 /app/{app.id}（实测 200 且标题正确）。"
+      "note": "引进信号最强：全部是未上线新游。必须带 X-UA 指纹头（不是签名，写死即可），缺了返回 INVALID_XUA。榜单无发布时间，released_time 未上线恒为 0。每页 10 条，total 150。链接直连站内游戏页 /app/{app.id}（实测 200 且标题正确）。",
+      "clueOnly": true
     },
     {
       "id": "nintendo_whatsnew",
@@ -246,7 +249,8 @@
           ]
         }
       },
-      "note": "历史累积，不是当期名单：官方 games.json 收录 2013 年至今所有展示会参展作品（本次实测 751 款），当期阵容由 showcase 页面的 JS 从同一 JSON 过滤后渲染，服务端没有「仅当期」的接口（/data/showcases.json 与 /data/showcases/<slug>.json 均 404）。更新随新一届 showcase，一年 2–3 次（夏季 SGF 场 + 12 月 TGA 前场），1440 分钟足够。抓到的 showcases 字段写进 summary（如 “Day of the Devs San Francisco Edition (2024)”），选题时可据此筛当期批次。JSON 无发布时间字段，故 有时间=0；作者取 developers。 ★默认停用：751 条是 2013 年至今的历史累积、且没有发布时间，一旦入库会以「抓取时间」冒充新鲜资讯，把两个队列都灌满。需要时手动 `--only=dayofthedevs_games` 取当期批次。"
+      "note": "历史累积，不是当期名单：官方 games.json 收录 2013 年至今所有展示会参展作品（本次实测 751 款），当期阵容由 showcase 页面的 JS 从同一 JSON 过滤后渲染，服务端没有「仅当期」的接口（/data/showcases.json 与 /data/showcases/<slug>.json 均 404）。更新随新一届 showcase，一年 2–3 次（夏季 SGF 场 + 12 月 TGA 前场），1440 分钟足够。抓到的 showcases 字段写进 summary（如 “Day of the Devs San Francisco Edition (2024)”），选题时可据此筛当期批次。JSON 无发布时间字段，故 有时间=0；作者取 developers。 ★默认停用：751 条是 2013 年至今的历史累积、且没有发布时间，一旦入库会以「抓取时间」冒充新鲜资讯，把两个队列都灌满。需要时手动 `--only=dayofthedevs_games` 取当期批次。",
+      "clueOnly": true
     },
     {
       "id": "igf_finalists",
@@ -266,7 +270,8 @@
         "summary": "</em></a>\\s*\\(([\\s\\S]*?)\\)",
         "urlPrefix": "https://igf.com"
       },
-      "note": "当期名单（页面标题 2026 Finalists & Winners），不是历史累积：每年 1 月公布入围、3 月 GDC 颁奖后补获奖信息，一年只变 1 次，1440 分钟足够。★ /finalists 已 404（会被重定向到首页 404 壳），必须用 /finalists-and-winners/。站是服务端渲染的 Informa SiteBuilder，每个提名是一张 Card（div.Card__Wrapper … </p>），游戏名在 <em>、链接是 /entry/<年>/<slug>，摘要抓括号里的开发/发行商。同一游戏跨多个奖项只保留 1 条（按 /entry 链接去重），所以 49 张卡得到 40 款游戏。没有发布时间——这是名单不是新闻，属正常；不要用抓取时间冒充。"
+      "note": "当期名单（页面标题 2026 Finalists & Winners），不是历史累积：每年 1 月公布入围、3 月 GDC 颁奖后补获奖信息，一年只变 1 次，1440 分钟足够。★ /finalists 已 404（会被重定向到首页 404 壳），必须用 /finalists-and-winners/。站是服务端渲染的 Informa SiteBuilder，每个提名是一张 Card（div.Card__Wrapper … </p>），游戏名在 <em>、链接是 /entry/<年>/<slug>，摘要抓括号里的开发/发行商。同一游戏跨多个奖项只保留 1 条（按 /entry 链接去重），所以 49 张卡得到 40 款游戏。没有发布时间——这是名单不是新闻，属正常；不要用抓取时间冒充。",
+      "clueOnly": true
     },
     {
       "id": "wholesome_presents",
@@ -287,7 +292,8 @@
         "image": "<img src=\"(assets/[^\"]+)\"",
         "urlPrefix": "https://wholesomegames.com"
       },
-      "note": "当期名单，但它是 Wholesome Games Presents 的发行/签约名单（首页固定展示，当前 8 款，全部带 Steam 链接），不是每年 Wholesome Direct 的参展阵容——Direct 阵容只出现在视频和新闻稿里，站内没有清单页（导航/归档均无 /direct 列表）。更新随签约与发售，约一年数次，1440 分钟足够。无发布时间（是作品目录不是新闻），故 有时间=0；摘要抓 “Developed by …” 后的一句话简介。★ 页面是纯静态 HTML，8 款游戏都只在 image/text 成对组件里，rowPattern 必须从 <div><div id=\"imageN\"> 开始才能同时圈到 Steam 链接和标题。"
+      "note": "当期名单，但它是 Wholesome Games Presents 的发行/签约名单（首页固定展示，当前 8 款，全部带 Steam 链接），不是每年 Wholesome Direct 的参展阵容——Direct 阵容只出现在视频和新闻稿里，站内没有清单页（导航/归档均无 /direct 列表）。更新随签约与发售，约一年数次，1440 分钟足够。无发布时间（是作品目录不是新闻），故 有时间=0；摘要抓 “Developed by …” 后的一句话简介。★ 页面是纯静态 HTML，8 款游戏都只在 image/text 成对组件里，rowPattern 必须从 <div><div id=\"imageN\"> 开始才能同时圈到 Steam 链接和标题。",
+      "clueOnly": true
     },
     {
       "id": "4gamers_tw",

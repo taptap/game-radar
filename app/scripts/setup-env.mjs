@@ -3,8 +3,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
+// 不在代码里写死公司内网网关：示例值只放在 .env.example 里，
+// 内部同事按 .env.example 填，外部复用的人填自己的地址。
 const PROVIDERS = [
-  { label: 'Cindy 网关（公司内网代理，默认）', base: 'https://llm-api.cindy.com.cn/v1' },
   { label: 'DeepSeek（深度求索）', base: 'https://api.deepseek.com/v1' },
   { label: '通义千问（阿里云）', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1' },
   { label: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4' },
@@ -130,7 +131,7 @@ let base = '';
 if (!keyOnly) {
   console.log('你用的是哪一家？');
   PROVIDERS.forEach((p, i) => console.log(`  ${i + 1}) ${p.label}`));
-  const pick = Number(await ask('\n输入编号（直接回车 = 1 Cindy 网关）：')) || 1;
+  const pick = Number(await ask('\n输入编号（直接回车 = 1 DeepSeek）：')) || 1;
   const prov = PROVIDERS[pick - 1] ?? PROVIDERS[0];
   base = prov.base;
   if (!base) {
@@ -141,8 +142,16 @@ if (!keyOnly) {
     }
   }
 } else {
-  base = process.env.LLM_BASE_URL || 'https://llm-api.cindy.com.cn/v1';
-  console.log(`网关已固定：${base}`);
+  // 只换 key 时沿用 .env 里已有的地址；没有就问，绝不回落到写死的内网网关
+  base = process.env.LLM_BASE_URL || '';
+  if (!base) {
+    base = (await ask('接口地址（形如 https://xxx/v1，参考 .env.example）：')) || '';
+    if (!base) {
+      console.log('\n没填地址也没读到 LLM_BASE_URL，已退出。');
+      process.exit(1);
+    }
+  }
+  console.log(`网关：${base}`);
 }
 
 const key = await askSecret('把 Key 粘贴进来（打字时不显示，粘贴后按回车）：');

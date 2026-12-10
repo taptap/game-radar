@@ -25,6 +25,8 @@ export interface Source {
    */
   tier: 1 | 2 | 3;
   enabled: boolean;
+  /** 只作为「作品线索」用（商店页 / 榜单 / 策展名单）：没有正文，不进重点新闻榜 */
+  clueOnly?: boolean;
   /** 抓取间隔（分钟）。产出少的源自动拉长见 collector/adapt.ts */
   intervalMin: number;
   headers?: Record<string, string>;

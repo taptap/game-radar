@@ -3,7 +3,9 @@
  * 把 sources.d/*.json 合并成 app/sources.json。
  * 同一 id 以 sources.d 里的为准；sources.manual.json 优先级最高（放自己临时加的源）。
  *
- * 用法：node scripts/merge-sources.mjs
+ * 用法：
+ *   node scripts/merge-sources.mjs           写入 app/sources.json
+ *   node scripts/merge-sources.mjs --check   只校验（CI 用）：改了分域 JSON 忘了合并，PR 直接红
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -14,6 +16,7 @@ const DIR = join(APP, 'sources.d');
 const OUT = join(APP, 'sources.json');
 
 const ROLE_ORDER = ['internal', 'platform', 'signal', 'media', 'community', 'overseas'];
+const CHECK = process.argv.includes('--check');
 
 function readList(p) {
   const raw = JSON.parse(readFileSync(p, 'utf8'));
@@ -50,6 +53,7 @@ function normalize(s, origin) {
     headers: s.headers ?? {},
     adapter: s.adapter ?? {},
     note: s.note ?? (origin === 'manual' ? '手动添加' : ''),
+    ...(s.clueOnly ? { clueOnly: true } : {}),
   };
 }
 
@@ -60,18 +64,35 @@ const sources = [...byId.values()].sort((a, b) => {
   return t !== 0 ? t : a.id.localeCompare(b.id);
 });
 
+const payload = {
+  version: 2,
+  updatedAt: new Date().toISOString(),
+  note: '信源配置。改这里不用改代码。tier 3=一手官方，2=准一手，1=二手聚合。格式说明见 docs/sources.md',
+  sources,
+};
+
+if (CHECK) {
+  // --check：只比对 sources 列表本身，updatedAt 每次都变，不能算差异
+  let current = null;
+  try {
+    const raw = JSON.parse(readFileSync(OUT, 'utf8'));
+    current = Array.isArray(raw) ? raw : raw.sources;
+  } catch {
+    current = null;
+  }
+  const same = current && JSON.stringify(current) === JSON.stringify(sources);
+  if (!same) {
+    console.error('✗ app/sources.json 与 sources.d/*.json 不一致');
+    console.error('  本地跑一次 `node scripts/merge-sources.mjs`，把结果一起提交。');
+    process.exit(1);
+  }
+  console.log(`✓ 信源配置一致（${sources.length} 个）`);
+  process.exit(0);
+}
+
 writeFileSync(
   OUT,
-  JSON.stringify(
-    {
-      version: 2,
-      updatedAt: new Date().toISOString(),
-      note: '信源配置。改这里不用改代码。tier 3=一手官方，2=准一手，1=二手聚合。格式说明见 docs/sources.md',
-      sources,
-    },
-    null,
-    2
-  ) + '\n'
+  JSON.stringify(payload, null, 2) + '\n'
 );
 
 console.log(`合并完成：${sources.length} 个信源 → app/sources.json`);
