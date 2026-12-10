@@ -1,0 +1,7 @@
+# 口径文件：改动必须 owner approve
+app/src/score.ts                @HeYanXing-Tap
+app/src/pools.ts                @HeYanXing-Tap
+app/src/cluster.ts              @HeYanXing-Tap
+app/src/prompts/                @HeYanXing-Tap
+app/sources.json                @HeYanXing-Tap
+.github/workflows/              @HeYanXing-Tap
