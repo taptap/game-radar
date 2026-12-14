@@ -205,9 +205,30 @@ function flagsClear(kind) {
 }
 
 async function api(path) {
-  const r = await fetch(path, { cache: 'no-store' });
-  if (!r.ok) throw new Error(`${r.status} ${path}`);
-  return r.json();
+  let r;
+  try {
+    r = await fetch(path, { cache: 'no-store' });
+  } catch (e) {
+    console.error(`[radar] 网络请求失败：${path}`, e);
+    throw new Error(`网络请求失败：${path}`);
+  }
+  if (!r.ok) {
+    console.error(`[radar] 数据加载失败：HTTP ${r.status} ${path}`);
+    throw new Error(`HTTP ${r.status}：${path}`);
+  }
+  try {
+    return await r.json();
+  } catch (e) {
+    console.error(`[radar] JSON 解析失败：${path}`, e);
+    throw new Error(`数据格式错误：${path}`);
+  }
+}
+
+// 失败了就明说，别让人对着「载入中…」等下去；按钮原地重试，不刷新页面。
+function failBox(el, err, retry) {
+  const msg = err && err.message ? err.message : String(err);
+  console.error('[radar] 页面数据加载失败：', msg);
+  el.innerHTML = `<div class="empty fail">数据加载失败<span class="fail-sub">${esc(msg)}</span><button type="button" class="retrybtn" data-retry="${esc(retry)}">点击重试</button></div>`;
 }
 
 /**
@@ -606,7 +627,7 @@ function openDrawer(id, rank) {
 function closeDrawer() {
   $('#mask').classList.remove('on');
   const d = $('#drawer');
-  d.classList.remove('on');
+  d.classList.remove('on', 'soc-mode');
   d.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('drawer-open');
 }
@@ -790,7 +811,11 @@ async function renderBoard(radar) {
   const key = `${radar}-${state.days}-${state.all}`;
   let data = state.cache.get(key);
   if (!data) {
-    data = await getBoard(radar, state.days, state.all);
+    try {
+      data = await getBoard(radar, state.days, state.all);
+    } catch (e) {
+      return failBox(el, e, `board:${radar}`);
+    }
     state.cache.set(key, data);
   }
   if (!data.entries.filter((e) => state.all || e.pass !== false).length) {
@@ -1210,14 +1235,19 @@ async function renderArchive() {
       })
     );
   } catch (e) {
-    el.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    failBox(el, e, 'archive');
   }
 }
 
 async function renderSources() {
   const el = $('#view-sources');
   el.innerHTML = '<div class="empty">载入中…</div>';
-  const rows = await getSources();
+  let rows;
+  try {
+    rows = await getSources();
+  } catch (e) {
+    return failBox(el, e, 'sources');
+  }
   el.innerHTML = `
     <table>
       <thead><tr><th>信源</th><th>角色</th><th>分级</th><th>产出</th><th>最近成功</th><th>状态</th></tr></thead>
@@ -1248,7 +1278,7 @@ async function renderSources() {
 
 /* ------------------------------------------------------------------ 推特素材 */
 
-const SOC_BUCKETS = [['all', '全部'], ['gameplay', '实机演示'], ['quirk', '图文趣闻'], ['geek', '极客整活'], ['debate', '热议节点']];
+const SOC_BUCKETS = [['all', '全部'], ['gameplay', '实机演示'], ['quirk', '图文趣闻'], ['geek', '极客整活'], ['debate', '测试/节点']];
 // 旧数据的 crossover 归到 geek，避免历史 JSON 里桶名对不上
 const socBucketOf = (e) => (e.bucket === 'crossover' ? 'geek' : e.bucket || 'quirk');
 const SOC_DONE_KEY = 'radar.social.done.v1';
@@ -1267,10 +1297,14 @@ async function loadSocial() {
   if (hit) { state.socData = { win: state.socWin, entries: hit.entries || [] }; return state.socData; }
   try {
     const r = await fetch(`data/social-${state.socWin}.json`, { cache: 'no-store' });
-    const j = r.ok ? await r.json() : { entries: [] };
+    if (!r.ok) throw new Error(`HTTP ${r.status}：data/social-${state.socWin}.json`);
+    const j = await r.json();
     state.cache.set(key, j);
+    state.socError = '';
     state.socData = { win: state.socWin, entries: j.entries || [] };
-  } catch {
+  } catch (e) {
+    console.error('[radar] 推特素材加载失败：', e);
+    state.socError = e && e.message ? e.message : String(e);
     state.socData = { win: state.socWin, entries: [] };
   }
   return state.socData;
@@ -1336,42 +1370,52 @@ function socCard(e) {
   </article>`;
 }
 
+function socGalleryUnique(list) {
+  const seen = new Set();
+  const out = [];
+  for (const u of list) {
+    const k = String(u).replace(/^https?:/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(u);
+  }
+  return out;
+}
+
 function socDrawerHtml(e) {
-  const g = socImgOf(e);
-  const alts = (e.alt_urls || []).filter((a) => a.platform !== e.platform)
-    .map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noreferrer">${esc(socPlatformName(a.platform))} 原片 ↗</a>`).join('');
-  const gallery = g.length > 1
-    ? `<div class="soc-dw-gallery">${g.slice(0, 4).map((u) => `<a href="${esc(u)}" target="_blank" rel="noreferrer"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></a>`).join('')}</div>`
+  const g = socGalleryUnique(socImgOf(e));
+  const pick = (e.title || '').match(/《([^》]{1,24})》/);
+  const gameName = pick ? pick[1] : (e.cn_hook || '').slice(0, 12);
+  const mode = state.socDraft[e.key] === 'b' ? 'b' : 'a';
+  const draft = mode === 'b' ? e.tweet_reply_bait : e.tweet_hook;
+  const tabs = `<div class="soc-dw-tabs">
+      <button class="soc-dw-tab${mode === 'a' ? ' on' : ''}" type="button" data-soc="tab" data-mode="a" data-key="${esc(e.key)}">情报卡版</button>
+      <button class="soc-dw-tab${mode === 'b' ? ' on' : ''}" type="button" data-soc="tab" data-mode="b" data-key="${esc(e.key)}">互动版</button>
+    </div>`;
+  const thumbs = g.length > 1
+    ? `<div class="soc-dw-gallery">${g.slice(0, 4).map((u, i) => `<button class="soc-dw-thumb${i === 0 ? ' on' : ''}" type="button" data-soc="hero" data-src="${esc(u)}"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></button>`).join('')}</div>`
     : '';
   return `<div class="soc-dw">
     <div class="soc-dw-hero">
-      ${g[0] ? `<img src="${esc(g[0])}" alt="" referrerpolicy="no-referrer" />` : '<div class="soc-noimg">无图</div>'}
+      ${g[0] ? `<img id="socHero" src="${esc(g[0])}" alt="" referrerpolicy="no-referrer" />` : '<div class="soc-noimg">无图</div>'}
       ${e.has_gameplay ? '<span class="soc-kind gp">▶ 实机</span>' : e.mediaType === 'video' ? '<span class="soc-kind tr">▶ 预告</span>' : ''}
+      ${g[0] ? `<a class="soc-dw-zoom" id="socZoom" href="${esc(g[0])}" target="_blank" rel="noreferrer">查看原图 ↗</a>` : ''}
     </div>
-    <div class="soc-dw-h">
-      <p class="soc-dw-title">${esc(e.cn_hook || e.title)}</p>
-      <p class="soc-dw-sub">${esc(e.title)}</p>
-      <div class="soc-meta">
+    <div class="soc-dw-in">
+      <div class="soc-dw-meta">
         ${e.cn_exclusive ? '<span class="soc-cn">国内一手</span>' : ''}
         <span class="soc-bk">${esc(socBucketLabel(e))}</span>
         <span class="soc-plain">${esc(socPlatformName(e.platform))} · ${esc(e.source || e.author || '')} · ${Math.round(e.total)} 分 · ${Math.round(e.hours_ago)} 小时前</span>
       </div>
-    </div>
-    ${gallery}
-    <div class="soc-dw-block">
-      <h4>情报卡版（中文）<button class="sbtn" type="button" data-soc="copy" data-mode="a" data-key="${esc(e.key)}">复制</button></h4>
-      <p class="soc-dw-draft">${esc(e.tweet_hook)}</p>
-      ${e.reply_note ? `<p class="soc-dw-tip"><b>评论区</b> ${esc(e.reply_note)}</p>` : ''}
-    </div>
-    <div class="soc-dw-block">
-      <h4>互动版（中文）<button class="sbtn" type="button" data-soc="copy" data-mode="b" data-key="${esc(e.key)}">复制</button></h4>
-      <p class="soc-dw-draft">${esc(e.tweet_reply_bait)}</p>
-    </div>
-    ${e.media_tip ? `<p class="soc-dw-tip"><b>剪辑 / 配图</b> ${esc(e.media_tip)}</p>` : ''}
-    <div class="soc-dw-links">
-      <a href="${esc(e.url)}" target="_blank" rel="noreferrer">${e.mediaType === 'video' ? '打开原片' : '打开原文'} ↗</a>
-      ${alts}
-      ${e.reply_note ? `<button class="sbtn" type="button" data-soc="note" data-key="${esc(e.key)}">复制评论区引导</button>` : ''}
+      <h3 class="soc-dw-title">${esc(e.cn_hook || e.title)}</h3>
+      <p class="soc-dw-sub">${esc(e.title)}</p>
+      ${thumbs}
+      <div class="soc-dw-block">
+        ${tabs}
+        <pre class="soc-dw-draft" data-draft="${esc(e.key)}">${esc(draft)}</pre>
+      </div>
+      ${e.reply_note ? `<div class="soc-dw-note"><span>评论区：${esc(e.reply_note)}</span><button class="sbtn" type="button" data-soc="note" data-key="${esc(e.key)}">复制</button></div>` : ''}
+      ${e.media_tip ? `<p class="soc-dw-tip"><b>剪辑 / 配图</b> ${esc(e.media_tip)}</p>` : ''}
     </div>
   </div>`;
 }
@@ -1380,10 +1424,25 @@ function openSocDrawer(key) {
   const e = socEntry(key);
   if (!e) return;
   const done = socDone().has(key);
+  const pick = (e.title || '').match(/《([^》]{1,24})》/);
+  const gameName = pick ? pick[1] : (e.cn_hook || '').slice(0, 12);
+  const biliSearch = socBucketOf(e) === 'debate' && gameName
+    ? `<a class="soc-dw-link" href="https://search.bilibili.com/all?keyword=${encodeURIComponent(gameName + ' 实机')}" target="_blank" rel="noreferrer">去 B 站找实机 ↗</a>`
+    : '';
+  const alts = (e.alt_urls || []).filter((a) => a.platform !== e.platform)
+    .map((a) => `<a class="soc-dw-link" href="${esc(a.url)}" target="_blank" rel="noreferrer">${esc(socPlatformName(a.platform))} 原片 ↗</a>`).join('');
   $('#dscroll').innerHTML = socDrawerHtml(e);
-  $('#dfoot').innerHTML = `<button class="sbtn primary" type="button" data-soc="copy" data-mode="a" data-key="${esc(key)}">复制情报卡</button>
-    <button class="sbtn" type="button" data-soc="copy" data-mode="b" data-key="${esc(key)}">复制互动版</button>
-    <button class="sbtn" type="button" data-soc="done" data-key="${esc(key)}">${done ? '取消已处理' : '标记已处理'}</button>`;
+  $('#dfoot').innerHTML = `<div class="soc-dw-foot">
+    <div class="soc-dw-foot-l">
+      <a class="soc-dw-link" href="${esc(e.url)}" target="_blank" rel="noreferrer">${e.mediaType === 'video' ? '打开原片' : '打开原文'} ↗</a>
+      ${biliSearch}${alts}
+    </div>
+    <div class="soc-dw-foot-r">
+      <button class="sbtn" type="button" data-soc="done" data-key="${esc(key)}">${done ? '取消已处理' : '标记已处理'}</button>
+      <button class="sbtn primary" type="button" data-soc="copycu" data-key="${esc(key)}">复制文案</button>
+    </div>
+  </div>`;
+  $('#drawer').classList.add('soc-mode');
   showDrawer();
 }
 
@@ -1402,9 +1461,13 @@ async function renderSocial() {
   const root = $('#view-social');
   if (!root) return;
   const doneCount = [...socDone()].length;
+  if (state.socError && (!state.socData || state.socData.win !== state.socWin)) {
+    return failBox(root, new Error(state.socError), 'social');
+  }
   if (!state.socData || state.socData.win !== state.socWin) {
     root.innerHTML = '<div class="empty">推特素材加载中…</div>';
     await loadSocial();
+    if (state.socError) return failBox(root, new Error(state.socError), 'social');
   }
   const all = state.socData.entries || [];
   const list = socFiltered(all);
@@ -1564,6 +1627,29 @@ document.addEventListener('click', async (e) => {
   }
   const entry = key ? socEntry(key) : null;
   if (act === 'open' && key) return openSocDrawer(key);
+  if (act === 'tab' && key) {
+    state.socDraft[key] = t.dataset.mode === 'b' ? 'b' : 'a';
+    return openSocDrawer(key);
+  }
+  if (act === 'hero' && t.dataset.src) {
+    const hero = document.getElementById('socHero');
+    const zoom = document.getElementById('socZoom');
+    if (hero) hero.src = t.dataset.src;
+    if (zoom) zoom.href = t.dataset.src;
+    document.querySelectorAll('.soc-dw-thumb').forEach((b) => b.classList.toggle('on', b === t));
+    return;
+  }
+  if (act === 'copycu' && entry) {
+    const mode = state.socDraft[key] === 'b' ? 'b' : 'a';
+    const ok = await copyText(mode === 'b' ? entry.tweet_reply_bait : entry.tweet_hook);
+    if (ok) {
+      const old = t.textContent;
+      t.textContent = '已复制 ✓';
+      setTimeout(() => { if (t.isConnected) t.textContent = old; }, 1200);
+    }
+    toast(ok ? '已复制' : '复制失败，长按选择复制');
+    return;
+  }
   if (act === 'note' && entry) {
     const ok = await copyText(entry.reply_note || '');
     toast(ok ? '已复制评论区引导' : '复制失败，长按选择复制');
@@ -1582,7 +1668,7 @@ document.addEventListener('click', async (e) => {
     const base = mode === 'b' ? entry.tweet_reply_bait : entry.tweet_hook;
     const text = act === 'link' ? entry.url : entry.reply_note && mode === 'a' ? `${base}\n\n${entry.reply_note}` : base;
     const ok = await copyText(text);
-    toast(ok ? (act === 'link' ? '已复制原链' : '已复制英推') : '复制失败，长按选择复制');
+    toast(ok ? (act === 'link' ? '已复制原链' : '已复制') : '复制失败，长按选择复制');
     return;
   }
   if (act === 'done' && key) {
@@ -1639,6 +1725,30 @@ document.addEventListener('click', (e) => {
   if (g && !g.hidden && !e.target.closest('#gmenu') && !e.target.closest('#gear')) setGear(false);
 });
 $('#copyfav').addEventListener('click', copyFavorites);
+// 「点击重试」：清掉这一块的缓存重拉，不整页刷新（别的 Tab 已经拿到的数据不用重来）。
+document.addEventListener('click', (e) => {
+  const rt = e.target.closest && e.target.closest('[data-retry]');
+  if (!rt) return;
+  e.preventDefault();
+  const k = rt.dataset.retry || '';
+  if (k.startsWith('board:')) {
+    const radar = k.slice(6);
+    state.cache.delete(`${radar}-${state.days}-${state.all}`);
+    renderBoard(radar);
+  } else if (k === 'social') {
+    state.socError = '';
+    state.socData = null;
+    state.cache.delete(`social-${state.socWin}`);
+    renderSocial();
+  } else if (k === 'archive') {
+    state.cache.clear();
+    renderArchive();
+  } else if (k === 'sources') {
+    state.cache.clear();
+    renderSources();
+  }
+});
+
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#gmenu') && !$('#gmenu').hidden) {
