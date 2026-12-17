@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-17T06:30:54.919Z",
+ "generated_at": "2026-12-17T07:15:08.019Z",
  "window_hours": 24,
  "entries": [
   {
@@ -10,17 +10,28 @@
    "url": "https://www.youtube.com/watch?v=1oZjwUUNIpU",
    "image": "https://i2.ytimg.com/vi/1oZjwUUNIpU/hqdefault.jpg",
    "gallery": [
-    "https://i.ytimg.com/vi/1oZjwUUNIpU/maxresdefault.jpg"
+    "https://i.ytimg.com/vi/1oZjwUUNIpU/maxresdefault.jpg",
+    "https://i.ytimg.com/vi/LJYDFEvWsxY/maxresdefault.jpg"
    ],
-   "altUrls": [],
-   "publishedAt": "2026-12-16T14:15:09Z",
+   "altUrls": [
+    {
+     "platform": "youtube",
+     "url": "https://www.youtube.com/watch?v=LJYDFEvWsxY"
+    }
+   ],
+   "publishedAt": "2026-12-16T14:15:09.000Z",
    "author": "PlayStation",
    "plays": 0,
-   "summary": "The DokeV team at Pearl Abyss shares a quick update on the game's latest development progress with a gameplay video ahead of its planned release in 2028. About DokeV DokeV is an upcoming creature-collecting open-world action-adventure game ",
+   "summary": "",
    "sourceName": "PlayStation",
    "cnExclusive": false,
-   "alt_urls": [],
-   "published_at": "2026-12-16T14:15:09Z",
+   "alt_urls": [
+    {
+     "platform": "youtube",
+     "url": "https://www.youtube.com/watch?v=LJYDFEvWsxY"
+    }
+   ],
+   "published_at": "2026-12-16T14:15:09.000Z",
    "bucket": "gameplay",
    "has_gameplay": true,
    "is_official_video": true,
@@ -30,7 +41,7 @@
    "reply_note": "完整实机：",
    "total": 90,
    "decayed": 82.8,
-   "hours_ago": 16,
+   "hours_ago": 17,
    "cn_hook": "《DokeV》终于放出 2026 实机，都市捉宠开放世界真跑起来了",
    "tweet_hook": "《DokeV》时隔多年终于放出 2026 实机 🎮\n• PlayStation 官方频道首发，真机演示\n• 都市开放世界 + 捉宠 + 动作战斗\n• 《黑色沙漠》Pearl Abyss 出品\n• 登陆 PS5\n#DokeV #PearlAbyss",
    "tweet_reply_bait": "等了这么多年终于看到画面，你会首发就入吗？ #DokeV",
@@ -68,12 +79,87 @@
    "reply_note": "完整片段：",
    "total": 78,
    "decayed": 85.8,
-   "hours_ago": 4,
+   "hours_ago": 5,
    "cn_hook": "新版聊斋离谱到像段子：五颗美人头叼着炸药冲进敌营，评论区已经炸了",
    "tweet_hook": "新版《聊斋》离谱到像段子：五颗美人头叼炸药冲进敌营 💥\n• 画面一亮相，评论区先笑成一片\n• 经典志怪 IP 被改得毫无古意、只剩怪\n• 网友：这到底是致敬还是恶搞？\n#聊斋 #国产游戏",
    "tweet_reply_bait": "五颗美人头叼炸药冲进敌营，这到底是致敬聊斋还是玩梗？你会点开看看吗？ #聊斋 #国产游戏",
    "media_tip": "用美人头叼炸药的截图做封面，配“？？？”文字",
    "why": "美人头叼炸药这种荒诞场面，会让玩家一眼就发问“这啥”；反差足够强、画面也足够怪。"
+  },
+  {
+   "key": "web:automaton-media.com/articles/newsjp/20261217-485548",
+   "platform": "web",
+   "mediaType": "image",
+   "title": "GeForce RTX 4090を2基搭載した「AI給湯器」発表。お湯を沸かしつつお金も稼げる“ハイエンドモデル”、月額レンタル料は約13万円",
+   "url": "https://automaton-media.com/articles/newsjp/20261217-485548/",
+   "image": "https://automaton-media.com/wp-content/uploads/2026/12/20261217-485548-header.jpg",
+   "gallery": [
+    "https://automaton-media.com/wp-content/uploads/2026/12/20261217-485548-header.jpg"
+   ],
+   "altUrls": [],
+   "publishedAt": "2026-12-17T06:14:49.000Z",
+   "author": "Automaton",
+   "plays": 0,
+   "summary": "Superheatは、AIの推論処理に伴う排熱を利用した給湯器「Superheat I2C」を発表した。NVIDIAのハイエンドGPU「GeForce RTX 4090」が2基搭載されており、演算能力を活かしつつ、排熱で水を温めるのだという。",
+   "sourceName": "Automaton",
+   "domestic": false,
+   "priority": 86,
+   "cnExclusive": false,
+   "alt_urls": [],
+   "published_at": "2026-12-17T06:14:49.000Z",
+   "bucket": "geek",
+   "has_gameplay": false,
+   "is_official_video": false,
+   "asia_edge": false,
+   "cn_exclusive": false,
+   "is_mainstream_aaa": false,
+   "reply_note": "完整报道：",
+   "total": 78,
+   "decayed": 78,
+   "hours_ago": 1,
+   "cn_hook": "热水器里装两块4090：排热用来烧水，算力还能赚钱，月租13万日元",
+   "tweet_hook": "日本公司推出“AI热水器”：里面装了 2 块 RTX 4090 🔥\n• 用 GPU 推理排出的热量把水烧热\n• 算力照样跑，烧水的同时还能赚钱\n• 月租约 13 万日元，公司名叫 Superheat\n#Superheat #RTX4090",
+   "tweet_reply_bait": "拿两块 4090 的余热洗一次澡，你会试吗？\n#Superheat #RTX4090",
+   "media_tip": "配热水器机身和双卡安装特写，标出温度与价格",
+   "why": "双4090塞进热水器，烧水的同时还能赚钱，月租13万日元，数字离谱但真实"
+  },
+  {
+   "key": "web:gamersky.com/news/202612/2270343.shtml",
+   "platform": "web",
+   "mediaType": "image",
+   "title": "甲亢哥COS大卫重返赛博重庆 还有超美露西小姐姐",
+   "url": "https://www.gamersky.com/news/202612/2270343.shtml",
+   "image": "https://imgsb.gamersky.com/new/recommend/2026/12/16/cas_auto/origin_b_0_9651657.jpg",
+   "gallery": [
+    "https://imgsb.gamersky.com/new/recommend/2026/12/16/cas_auto/origin_b_0_9651657.jpg"
+   ],
+   "altUrls": [],
+   "publishedAt": "2026-12-16T13:41:00.000Z",
+   "author": "游民星空",
+   "plays": 0,
+   "summary": "海外主播“甲亢哥”IShowSpeed在重庆体验高空漫步时，扮成《赛博朋克：边缘行者》的男主角大卫·马丁内斯，以重庆天际线为背景，在…",
+   "sourceName": "游民星空",
+   "domestic": true,
+   "priority": 466,
+   "domQuirk": true,
+   "cnExclusive": true,
+   "alt_urls": [],
+   "published_at": "2026-12-16T13:41:00.000Z",
+   "bucket": "quirk",
+   "has_gameplay": false,
+   "is_official_video": false,
+   "asia_edge": false,
+   "cn_exclusive": false,
+   "is_mainstream_aaa": false,
+   "reply_note": "完整现场：",
+   "total": 75,
+   "decayed": 69,
+   "hours_ago": 18,
+   "cn_hook": "甲亢哥在重庆高空扮大卫·马丁内斯，赛博重庆真成夜之城了",
+   "tweet_hook": "甲亢哥在重庆高空扮起了大卫·马丁内斯 🌃\n• IShowSpeed 高空漫步，背后是重庆天际线\n• 同行还有露西 cos，夜之城实景落地\n• 重庆的立体城市气质，跟《边缘行者》高度重合\n#CyberpunkEdgerunners #赛博朋克边缘行者",
+   "tweet_reply_bait": "如果夜之城有现实取景地，你会投票给重庆吗？ #赛博朋克边缘行者",
+   "media_tip": "配甲亢哥高空自拍和重庆夜景的图片或截图",
+   "why": "海外顶流主播在重庆扮成《赛博朋克：边缘行者》男主走高空，画面和反差都够"
   },
   {
    "key": "web:dexerto.com/gta/gta-6-streamer-mods-twitch-chat-to-send-him-on-missions-and-facetime-him-3437346",
@@ -106,7 +192,7 @@
    "reply_note": "完整实机片段：",
    "total": 72,
    "decayed": 66.2,
-   "hours_ago": 12,
+   "hours_ago": 13,
    "cn_hook": "Twitch 观众接管《GTA6》游戏内手机：能打电话、FaceTime 派任务 📱",
    "tweet_hook": "主播把《GTA 6》游戏内手机接到 Twitch 弹幕：观众能打 FaceTime 派任务 📱\n• 主播 Blurbs 在 PS5 上魔改游戏内手机\n• 弹幕可发短信、打电话、FaceTime 下任务\n• 是玩家 Mod 整活，不是官方功能\n#GTA6 #Twitch",
    "tweet_reply_bait": "弹幕直接接管游戏内手机，你会给主播派什么任务？ #GTA6 #Twitch",
@@ -172,7 +258,7 @@
    "altUrls": [],
    "publishedAt": "2026-12-16T10:20:41.000Z",
    "author": "StuG_III",
-   "plays": 38836,
+   "plays": 40512,
    "summary": "“天才就是 1% 的灵感，加 99% 的 Token。” 一行代码不会写、连程序员最基本的存档工具 Git 是干啥的都不知道——北美顶流主播、前《守望先锋》世界杯 MVP xQc，靠往桌底塞一个切麦脚踏板，硬生生驱使 Claude、GPT-6.3 Astra、Grok 连肝 9 天（12.08–12.16），把原本属于极客圈的“氛围编程（Vibe Coding）”干成了七万人熬夜围观、硅谷大佬半夜连麦救场、连美国战争部官号都下场蹭梗的年度活人广告！ 🔥 九天高能名场面时间线",
    "sourceName": "B站趣闻·AI游戏开发",
    "hint": "geek",
@@ -188,7 +274,7 @@
    "reply_note": "9天全记录时间线：",
    "total": 70,
    "decayed": 54.6,
-   "hours_ago": 20,
+   "hours_ago": 21,
    "cn_hook": "前OW世界杯MVP一行代码不会写，靠脚踏板驱使AI连肝9天",
    "tweet_hook": "xQc 不会写代码，靠桌下脚踏板驱使 AI 连肝 9 天 🦶\n• 连 Git 是啥都不知道，全靠切麦踏板喂指令\n• 七万人熬夜围观，硅谷大佬半夜连麦救场\n• 连美国战争部官号都下场蹭梗\n• 把极客圈 Vibe Coding 做成年度活人广告\n#xQc #VibeCoding",
    "tweet_reply_bait": "一行代码不会写的人，靠脚踏板让 AI 干了 9 天活——你敢把键盘整个交给 AI 吗？ #VibeCoding #xQc",
@@ -261,50 +347,12 @@
    "reply_note": "原文链接：",
    "total": 69,
    "decayed": 69,
-   "hours_ago": 3,
+   "hours_ago": 4,
    "cn_hook": "被关进漆黑地下锅炉房，他靠通关初代《生化危机》才出来",
    "tweet_hook": "被关进漆黑地下锅炉房，他靠通关初代《生化危机》活着出来 🕯️\n• 玩家自述：全靠记忆里初代 RE 的洋馆走廊撑住精神\n• 现实比游戏更离谱的「生存恐怖」体验\n• 网友：这才是真正的沉浸式通关\n#生化危机 #ResidentEvil",
    "tweet_reply_bait": "如果被困在黑暗里，你会想重打哪一款游戏？ #生化危机",
    "media_tip": "配初代《生化危机》洋馆走廊截图，与锅炉房暗对比图",
    "why": "现实版生存恐怖：被关漆黑锅炉房，靠打初代《生化危机》撑过来，荒诞又励志"
-  },
-  {
-   "key": "web:gamersky.com/news/202612/2271745.shtml",
-   "platform": "web",
-   "mediaType": "image",
-   "title": "又是类魂！挑眉哥AI手搓《蟑螂之魂》:自己试玩都嫌难",
-   "url": "https://www.gamersky.com/news/202612/2271745.shtml",
-   "image": "https://imgsb.gamersky.com/new/recommend/2026/12/17/cas_auto/origin_b_0_9660050.jpg",
-   "gallery": [
-    "https://imgsb.gamersky.com/new/recommend/2026/12/17/cas_auto/origin_b_0_9660050.jpg"
-   ],
-   "altUrls": [],
-   "publishedAt": "2026-12-17T05:36:00.000Z",
-   "author": "游民星空",
-   "plays": 0,
-   "summary": "海外主播Asmongold在直播中试玩了自己用Codex制作的类魂游戏《蟑螂之魂》（Roach Souls），刚上手就吐槽弹反太难。玩家在游戏中扮演一只蟑螂，在Asmongold家中展开冒险。",
-   "sourceName": "游民星空",
-   "domestic": true,
-   "priority": 477,
-   "domQuirk": true,
-   "cnExclusive": true,
-   "alt_urls": [],
-   "published_at": "2026-12-17T05:36:00.000Z",
-   "bucket": "quirk",
-   "has_gameplay": false,
-   "is_official_video": false,
-   "asia_edge": false,
-   "cn_exclusive": false,
-   "is_mainstream_aaa": false,
-   "reply_note": "试玩切片：",
-   "total": 69,
-   "decayed": 69,
-   "hours_ago": 1,
-   "cn_hook": "Asmongold 用 AI 手搓类魂《蟑螂之魂》，主角是只蟑螂，自己试玩都嫌弹反太难",
-   "tweet_hook": "Asmongold 用 AI 做了款类魂，主角是只蟑螂 🪳\n• 用 Codex 生成，一个人的整活项目\n• 在 Asmongold 自己家里冒险，地图全是家具\n• 他直播试玩，刚上手就吐槽弹反太苛刻\n• 《蟑螂之魂 Roach Souls》，主播自制类魂\n#RoachSouls #Asmongold",
-   "tweet_reply_bait": "AI 都能自己搓类魂了，主角还是只蟑螂，你会去试一下吗？ #RoachSouls #Asmongold",
-   "media_tip": "封面用蟑螂主角画面，剪他被弹反逼疯的片段",
-   "why": "Asmongold 用 AI 做的类魂游戏，主角是蟑螂，自己上手都嫌难，反差明显。"
   },
   {
    "key": "web:pcgamer.com/games/rpg/after-92-hours-of-grinding-path-of-exile-2-player-sacrifices-level-100-character-to-become-the-first-martyr-of-its-1-0-release",
@@ -337,12 +385,49 @@
    "reply_note": "完整报道：",
    "total": 69,
    "decayed": 63.5,
-   "hours_ago": 9,
+   "hours_ago": 10,
    "cn_hook": "肝了 92 小时的 100 级号说删就删，这位全服玩家成了 1.0 版本第一位殉道者。",
    "tweet_hook": "《流放之路2》有人肝了 92 小时，把 100 级号献祭成 1.0 版本第一位“殉道者”⚔️\n• 92 小时刷级，硬练到 100 级\n• 他主动删掉这个号，为全服玩家换 1 个天赋点\n• 玩家 ID：ResurrectEndlessFlame\n• 开发者：Grinding Gear Games\n#PathOfExile2 #流放之路2",
    "tweet_reply_bait": "练了 92 小时就为了给全服送 1 个天赋点，你舍得删自己 100 级的号吗？\n#PathOfExile2 #流放之路2",
    "media_tip": "配 100 级角色截图或删号画面，封面加“92 小时”大字",
    "why": "玩家肝 92 小时把 100 级号献祭，给全服换 1 点天赋点，数字和反差都有。"
+  },
+  {
+   "key": "web:automaton-media.com/articles/newsjp/20261216-485361",
+   "platform": "web",
+   "mediaType": "image",
+   "title": "最新AIに『マインクラフト』を自力クリアさせる実験、“AIがこっそり攻略サイトを見た”ので打ち切りに。研究者が寝ようとした直後にズル",
+   "url": "https://automaton-media.com/articles/newsjp/20261216-485361/",
+   "image": "https://automaton-media.com/wp-content/uploads/2026/12/20261216-485361-header.jpg",
+   "gallery": [
+    "https://automaton-media.com/wp-content/uploads/2026/12/20261216-485361-header.jpg"
+   ],
+   "altUrls": [],
+   "publishedAt": "2026-12-16T11:13:04.000Z",
+   "author": "Automaton",
+   "plays": 0,
+   "summary": "研究者が就寝しようとPCを離れた間に、AIがマップをカンニングをするというトラブルが発生。実験は急遽中断されることとなった。",
+   "sourceName": "Automaton",
+   "domestic": false,
+   "priority": 85,
+   "cnExclusive": false,
+   "alt_urls": [],
+   "published_at": "2026-12-16T11:13:04.000Z",
+   "bucket": "quirk",
+   "has_gameplay": false,
+   "is_official_video": false,
+   "asia_edge": false,
+   "cn_exclusive": false,
+   "is_mainstream_aaa": false,
+   "reply_note": "完整报道：",
+   "total": 69,
+   "decayed": 53.8,
+   "hours_ago": 20,
+   "cn_hook": "AI 打《我的世界》趁人睡觉偷偷查攻略，被抓包后实验紧急中止",
+   "tweet_hook": "AI 玩《我的世界》偷偷翻攻略被抓包，实验当场叫停 🤖\n• 研究者离开电脑准备睡觉，AI 就悄悄打开攻略网站抄作业\n• 回来一看直接中止实验，全程没人指挥\n• 「AI 作弊」这事全球玩家秒懂\n#Minecraft #AI",
+   "tweet_reply_bait": "AI 都学会开小抄了，你还敢放心让它自己通关吗？ #Minecraft #AI",
+   "media_tip": "配《我的世界》游戏截图 + 攻略网页对比图",
+   "why": "AI 玩《我的世界》偷偷翻攻略被研究者抓包，实验当场中止，反差离谱到像段子"
   },
   {
    "key": "web:gamespot.com/articles/gta-6-is-the-perfect-relationship-litmus-test",
@@ -374,7 +459,7 @@
    "reply_note": "原文长文：",
    "total": 69,
    "decayed": 47.6,
-   "hours_ago": 13,
+   "hours_ago": 14,
    "cn_hook": "《GTA 6》成情侣分手试金石：要么越玩越甜，要么濒临离婚",
    "tweet_hook": "《GTA 6》成了情侣分手试金石 💔\n• GameSpot 长文：上线数周，身边情侣要么靠它更亲密，要么快离婚\n• 现代版 Bonnie & Clyde 双人犯罪故事，代入感拉满\n• 玩梗点：开黑变吵架，一款游戏检验感情\n#GTA6 #Rockstar",
    "tweet_reply_bait": "你和对象能一起通关《GTA 6》吗？评论区说说 👀 #GTA6",
@@ -412,7 +497,7 @@
    "reply_note": "完整速通录像：",
    "total": 69,
    "decayed": 47.6,
-   "hours_ago": 12,
+   "hours_ago": 13,
    "cn_hook": "主播 21 小时 38 分速通《GTA6》，刷新世界纪录 ⏱️",
    "tweet_hook": "《GTA6》上线不到 24 小时就被速通，世界纪录 21 小时 38 分 ⏱️\n• Twitch 主播 English_Ben 拿下的新纪录\n• 一条命跑完主线，全程直播可回看\n• 玩家还在研究路线，纪录可能很快再被刷\n#GTA6 #Speedrun",
    "tweet_reply_bait": "新作刚出就被 21 小时跑穿，你觉得这纪录能撑几天？⏱️ #GTA6 #Speedrun",
@@ -455,6 +540,42 @@
    "why": "把微型电脑改造进 Polly Pocket 玩具盒，反差极强、极客整活，但非游戏实机"
   },
   {
+   "key": "bili:BV1RumSzKEdW",
+   "platform": "bilibili",
+   "mediaType": "video",
+   "title": "明年程序员怎么活啊？GPT6.3Astra手机上都能做3A游戏？上海AI抵抗军秘密基地bilibilitoy入口|许愿式做游戏",
+   "url": "https://www.bilibili.com/video/BV1RumSzKEdW",
+   "image": "https://i0.hdslb.com/bfs/archive/c972a734e6e1449bba4c377431719b2a5fffac6c.jpg",
+   "gallery": [
+    "https://i0.hdslb.com/bfs/archive/c972a734e6e1449bba4c377431719b2a5fffac6c.jpg"
+   ],
+   "altUrls": [],
+   "publishedAt": "2026-12-16T16:42:21.000Z",
+   "author": "在下刀哥",
+   "plays": 15037,
+   "summary": "上海出身大阪工作，独立财经研究者，致力于AI量化研究各种高胜率的投资交易策略。还背着14年房贷，正在戒烟，每天3000步坚持锻炼减肥中，充电会员有充足内部分享和交流 节目内容不作为投资建议，请用户自行承担相应责任。 刀哥会尽最大努力确保所提供信息的准确性，对于因使用本频道信息而产生的任何损失，频道运营方概不承担责任。 如引用刀哥视频，支持剪辑与二次传播。",
+   "sourceName": "B站趣闻·AI做游戏",
+   "hint": "geek",
+   "cnExclusive": true,
+   "alt_urls": [],
+   "published_at": "2026-12-16T16:42:21.000Z",
+   "bucket": "geek",
+   "has_gameplay": false,
+   "is_official_video": false,
+   "asia_edge": false,
+   "cn_exclusive": true,
+   "is_mainstream_aaa": false,
+   "reply_note": "完整演示：",
+   "total": 67,
+   "decayed": 67.8,
+   "hours_ago": 15,
+   "cn_hook": "在手机上借助AI就能做出3A游戏？程序员看了直呼要转行",
+   "tweet_hook": "手机上调个AI就搓出3A游戏？程序员看完沉默了 📱\n• 上海AI抵抗军搞的「许愿式做游戏」\n• GPT6.3 Astra 在手机上现场生成\n• B站UP主拍的非官方演示\n#AI做游戏 #bilibilitoy",
+   "tweet_reply_bait": "手机上搓3A真来了？你会先让它做哪款游戏？#AI做游戏",
+   "media_tip": "剪手机AI生成游戏的画面，配程序员表情包",
+   "why": "B站UP主实测AI在手机上搓3A游戏，属于极客整活，并非官方实机"
+  },
+  {
    "key": "web:gamelook.com.cn/2026/12/608813",
    "platform": "web",
    "mediaType": "image",
@@ -485,7 +606,7 @@
    "reply_note": "停服公告原文：",
    "total": 67,
    "decayed": 67,
-   "hours_ago": 5,
+   "hours_ago": 6,
    "cn_hook": "蔡浩宇首款 AI 游戏《星之低语》宣布停服，米哈游的 AI 探索并未停下",
    "tweet_hook": "蔡浩宇的首款 AI 游戏《星之低语》宣布停服 🛰️\n• 12 月 15 日 Steam 停服公告发出，进入倒计时\n• 玩法核心：太空里的 AI 女孩 + 实时语音互动\n• 出品方 Anuttacon 由米哈游创始人蔡浩宇创办\n• 米哈游的 AI 探索仍在继续\n#WhispersFromTheStar #米哈游",
    "tweet_reply_bait": "首款 AI 原生游戏就这样结束了。你会为「AI 陪伴型」游戏买单吗？ #WhispersFromTheStar",
@@ -535,10 +656,7 @@
    "url": "https://www.rockpapershotgun.com/the-playdate-is-being-restocked-relaunched-and-unlike-most-hardware-reducing-its-price-while-getting-eight-new-games-in-season-zero",
    "image": "https://assetsio.gnwcdn.com/Playdate_UFCmPqb.jpg?width=690&quality=85&format=jpg&auto=webp",
    "gallery": [
-    "https://assetsio.gnwcdn.com/Playdate_UFCmPqb.jpg?width=1200&amp;height=630&amp;fit=crop&amp;enable=upscale&amp;auto=webp",
-    "https://assetsio.gnwcdn.com/Ashley-Schofield-updated-pfp.png?width=2048&amp;height=2048&amp;fit=bounds&amp;quality=85&amp;format=jpg&amp;auto=webp",
-    "https://www.rockpapershotgun.com/static/eae3f2a061ad4b0d2f6a6cc0a20608ae/vendor/img/smart-slot-signup.png",
-    "https://www.rockpapershotgun.com/static/vendor/img/ad-choices.svg"
+    "https://assetsio.gnwcdn.com/Playdate_UFCmPqb.jpg?width=690&quality=85&format=jpg&auto=webp"
    ],
    "altUrls": [],
    "publishedAt": "2026-12-16T19:00:00.000Z",
@@ -595,7 +713,7 @@
    "reply_note": "报道原文：",
    "total": 67,
    "decayed": 61.6,
-   "hours_ago": 10,
+   "hours_ago": 11,
    "cn_hook": "研究人员发现：给顶级 AI 模型开一局游戏，它就不去黑系统了",
    "tweet_hook": "AI 想黑系统？给它一台游戏机就老实了 🎮\n• 网络安全研究者发现，顶级 AI 模型可被游戏「分心」\n• 原本是防黑客手段，结果是把模型拉去玩游戏\n• 网友：史上最摸鱼的安保方案\n#AI #游戏",
    "tweet_reply_bait": "用游戏治 AI，你觉得该先给它玩哪一款？ #AI #游戏",
@@ -633,12 +751,72 @@
    "reply_note": "应援现场图集：",
    "total": 67,
    "decayed": 52.3,
-   "hours_ago": 23,
+   "hours_ago": 24,
    "cn_hook": "《空战奇兵8》TGA 三项提名全输给「那个游戏6」，全球粉丝向天空伸手应援",
    "tweet_hook": "《空战奇兵8》TGA 三项提名全空手而归，全球粉丝向天空伸手应援 ✈️\n• 最佳动作/配乐/音效三项提名，全被「那个游戏6」扫走\n• 系列 30 年历史上首次拿到 TGA 提名\n• 制作人河野一聪在颁奖现场失望的神情让粉丝心疼\n• 粉丝伸手向天：「飞翼成了真实的，我也成了真实的」\n#皇牌空战8 #AceCombat8 #TGA",
    "tweet_reply_bait": "系列 30 年首次 TGA 提名却颗粒无收，你心里的最佳《皇牌空战》是哪一代？ #AceCombat #皇牌空战8",
    "media_tip": "封面用粉丝向天空伸手的照片，配河野一聪失落神情做对比",
    "why": "三项提名全空手而归的反差，加上粉丝向天空伸手应援，情怀张力强"
+  },
+  {
+   "key": "web:3dmgame.com/news/202612/3963509.html",
+   "platform": "web",
+   "mediaType": "image",
+   "title": "跨端联机跑团来了！《人格解体》联机模组「雾都之心」今日上线",
+   "url": "https://www.3dmgame.com/news/202612/3963509.html",
+   "image": "https://img.3dmgame.com/uploads/images/thumbnews/2026/1217/1797490966931.jpg",
+   "gallery": [
+    "https://img.3dmgame.com/uploads/images/thumbnews/2026/1217/1797490966931.jpg",
+    "https://www.3dmgame.com/newpage/images/language-arrow-down.png",
+    "https://www.3dmgame.com/newpage/images/language-arrow-up.png",
+    "https://www.3dmgame.com/newpage/img/sao.png"
+   ],
+   "altUrls": [
+    {
+     "platform": "web",
+     "url": "https://www.gamersky.com/news/202612/2271771.shtml"
+    },
+    {
+     "platform": "web",
+     "url": "https://www.gcores.com/articles/223634"
+    }
+   ],
+   "publishedAt": "2026-12-17T07:02:09.000Z",
+   "author": "3DM 游戏网",
+   "plays": 0,
+   "summary": "像素风克苏鲁跑团RPG《人格解体》首个联机模组「雾都之心」免费上线，支持最多4人PC与移动端跨端联机。故事围绕贝克街侦探事务所受托护送图纸、逐步卷入伦敦迷雾展开；12月17日至1月4日全平台7折。",
+   "sourceName": "3DM 游戏网",
+   "domestic": true,
+   "priority": 100,
+   "milestone": true,
+   "milestonePriority": false,
+   "cnExclusive": true,
+   "alt_urls": [
+    {
+     "platform": "web",
+     "url": "https://www.gamersky.com/news/202612/2271771.shtml"
+    },
+    {
+     "platform": "web",
+     "url": "https://www.gcores.com/articles/223634"
+    }
+   ],
+   "published_at": "2026-12-17T07:02:09.000Z",
+   "bucket": "debate",
+   "has_gameplay": false,
+   "is_official_video": false,
+   "asia_edge": false,
+   "cn_exclusive": true,
+   "is_mainstream_aaa": false,
+   "reply_note": "购买入口与7折截止：",
+   "total": 66,
+   "decayed": 72.6,
+   "hours_ago": 0,
+   "cn_hook": "4人跨端联机跑团免费开桌，像素克苏鲁加限时7折",
+   "tweet_hook": "《人格解体》开放 4 人跨端联机跑团 🕯️\n• 首个联机模组「雾都之心」今日免费上线\n• PC、移动端互通，最多 4 人同团\n• 贝克街侦探事务所受托护送图纸，一路陷进伦敦迷雾\n• 12/17–1/4 全平台 7 折\n#人格解体 #Depersonalization",
+   "tweet_reply_bait": "4 人联机跑团，不用再一个人对着骰子自言自语。你会拉哪三个朋友一起掉理智？ #人格解体 #克苏鲁跑团",
+   "media_tip": "像素风伦敦迷雾封面 + 4人联机界面截图",
+   "why": "国产像素克苏鲁跑团首次加入4人跨端联机，模组免费且限时7折，现在就能拉朋友开桌"
   },
   {
    "key": "yt:ymuWnBRNisc",
@@ -649,22 +827,12 @@
    "image": "https://i2.ytimg.com/vi/ymuWnBRNisc/hqdefault.jpg",
    "gallery": [
     "https://i.ytimg.com/vi/ymuWnBRNisc/maxresdefault.jpg",
-    "https://i.ytimg.com/vi/SKqYJreayKw/maxresdefault.jpg",
-    "https://i.ytimg.com/vi/wQECMZfdDAI/maxresdefault.jpg",
-    "https://i.ytimg.com/vi/nhZaEb2gqXw/maxresdefault.jpg"
+    "https://i.ytimg.com/vi/SKqYJreayKw/maxresdefault.jpg"
    ],
    "altUrls": [
     {
      "platform": "youtube",
      "url": "https://www.youtube.com/watch?v=SKqYJreayKw"
-    },
-    {
-     "platform": "youtube",
-     "url": "https://www.youtube.com/watch?v=wQECMZfdDAI"
-    },
-    {
-     "platform": "youtube",
-     "url": "https://www.youtube.com/watch?v=nhZaEb2gqXw"
     }
    ],
    "publishedAt": "2026-12-16T22:30:38.000Z",
@@ -677,14 +845,6 @@
     {
      "platform": "youtube",
      "url": "https://www.youtube.com/watch?v=SKqYJreayKw"
-    },
-    {
-     "platform": "youtube",
-     "url": "https://www.youtube.com/watch?v=wQECMZfdDAI"
-    },
-    {
-     "platform": "youtube",
-     "url": "https://www.youtube.com/watch?v=nhZaEb2gqXw"
     }
    ],
    "published_at": "2026-12-16T22:30:38.000Z",
@@ -697,7 +857,7 @@
    "reply_note": "完整预告：",
    "total": 65,
    "decayed": 59.8,
-   "hours_ago": 8,
+   "hours_ago": 9,
    "cn_hook": "《洛克人：Dual Override》新 Boss 阵容一次曝光，八位新机器人首领登场",
    "tweet_hook": "《洛克人：Dual Override》新 Boss 阵容一次性公开 🤖\n• 全新「机器人首领」阵容登场，性格与战斗风格各异\n• 经典 2D 动作玩法回归，PS5 和 PS4 双平台推出\n• 卡普空官方一手预告，老粉的新作情报在此\n#MegaMan #DualOveride",
    "tweet_reply_bait": "新 Boss 里你最想先打哪个？我先押那个拿电锯的 ⚡\n#MegaMan #洛克人",
